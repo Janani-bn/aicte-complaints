@@ -1,0 +1,38 @@
+const router = require('express').Router();
+const multer = require('multer');
+const path = require('path');
+const { verifyToken, requireRole } = require('../middleware/auth');
+const {
+  createComplaint, getComplaints, getComplaintById, updateComplaintStatus,
+  addRemark, resolveOverlap, getOverlapAlerts, getNotifications,
+  markNotificationsRead, getInstitutions, createInstitution, getInstitutionProfile
+} = require('../controllers/complaintController');
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, 'uploads/'),
+  filename: (req, file, cb) => cb(null, Date.now() + '-' + Math.round(Math.random() * 1e9) + path.extname(file.originalname)),
+});
+const upload = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    /pdf|jpg|jpeg|png|doc|docx/.test(path.extname(file.originalname).toLowerCase()) ? cb(null, true) : cb(new Error('Invalid file type.'));
+  },
+});
+
+const noReadOnly = requireRole('admin', 'rb_officer', 'pgrc_officer', 'bureau_officer', 'regional_officer');
+
+router.post('/', verifyToken, noReadOnly, upload.single('document'), createComplaint);
+router.get('/', verifyToken, getComplaints);
+router.get('/overlap-alerts', verifyToken, getOverlapAlerts);
+router.get('/notifications', verifyToken, getNotifications);
+router.patch('/notifications/read', verifyToken, markNotificationsRead);
+router.get('/institutions', verifyToken, getInstitutions);
+router.post('/institutions', verifyToken, requireRole('admin'), createInstitution);
+router.get('/institutions/:id/profile', verifyToken, getInstitutionProfile);
+router.get('/:id', verifyToken, getComplaintById);
+router.patch('/:id/status', verifyToken, noReadOnly, updateComplaintStatus);
+router.post('/:id/remarks', verifyToken, noReadOnly, upload.single('document'), addRemark);
+router.patch('/overlap/:id/resolve', verifyToken, noReadOnly, resolveOverlap);
+
+module.exports = router;
