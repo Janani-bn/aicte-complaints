@@ -260,7 +260,7 @@ const updateComplaintStatus = async (req, res) => {
     res.json({ message: `Status updated to ${status}.` });
 
     if (status === 'escalated') {
-      pool.query(`SELECT id FROM users WHERE role IN ('senior_management', 'admin') AND is_active = TRUE`)
+      pool.query(`SELECT id FROM users WHERE role IN ('senior_management', 'admin')`)
         .then(async ({ rows: targets }) => {
           const instRes = await pool.query('SELECT name FROM institutions WHERE id = $1', [complaint.institution_id]);
           const instName = instRes.rows[0]?.name || 'Unknown';
