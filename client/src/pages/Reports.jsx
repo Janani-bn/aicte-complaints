@@ -2,6 +2,21 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getBureauReport, getRegionReport, getInstitutionReport, getAgeingReport, getOverlapReport } from '../api';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
+import { downloadCSV, downloadPDF } from '../utils/exportUtils';
+
+const ExportBar = ({ onCSV, onPDF, label }) => (
+  <div className="flex items-center gap-2 justify-end mb-3">
+    <span className="text-xs text-gray-400 mr-1">Export:</span>
+    <button onClick={onCSV}
+      className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-green-600 text-white hover:bg-green-700 transition">
+      ↓ CSV
+    </button>
+    <button onClick={onPDF}
+      className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-600 text-white hover:bg-red-700 transition">
+      ↓ PDF
+    </button>
+  </div>
+);
 
 const COLORS = ['#4f46e5', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#06b6d4'];
 
@@ -72,6 +87,37 @@ export default function Reports() {
           <>
             {tab === 'bureau' && (
               <div className="space-y-5">
+                <ExportBar
+                  onCSV={() => downloadCSV(
+                    [
+                      { header: 'Bureau/Cell', key: 'assigned_bureau' },
+                      { header: 'Total', key: 'total' },
+                      { header: 'Pending', key: 'pending' },
+                      { header: 'Under Process', key: 'under_process' },
+                      { header: 'Transferred', key: 'transferred' },
+                      { header: 'Escalated', key: 'escalated' },
+                      { header: 'Disposed', key: 'disposed' },
+                      { header: 'SLA Breached', key: 'sla_breached' },
+                      { header: 'Disposal Rate %', key: 'disposal_rate' },
+                    ],
+                    bureauData, 'bureau-report.csv'
+                  )}
+                  onPDF={() => downloadPDF(
+                    'Bureau-wise Report',
+                    [
+                      { header: 'Bureau/Cell', key: 'assigned_bureau' },
+                      { header: 'Total', key: 'total' },
+                      { header: 'Pending', key: 'pending' },
+                      { header: 'Under Process', key: 'under_process' },
+                      { header: 'Transferred', key: 'transferred' },
+                      { header: 'Escalated', key: 'escalated' },
+                      { header: 'Disposed', key: 'disposed' },
+                      { header: 'SLA Breached', key: 'sla_breached' },
+                      { header: 'Disposal Rate %', key: 'disposal_rate' },
+                    ],
+                    bureauData, 'bureau-report.pdf'
+                  )}
+                />
                 <div className="bg-white rounded-xl border shadow-sm p-4 flex flex-wrap items-center gap-3">
                   <span className="text-sm font-medium text-gray-600">Period:</span>
                   {['all', 'monthly', 'quarterly', 'yearly'].map(p => (
@@ -145,6 +191,31 @@ export default function Reports() {
 
             {tab === 'region' && (
               <div className="space-y-5">
+                <ExportBar
+                  onCSV={() => downloadCSV(
+                    [
+                      { header: 'Region', key: 'region' },
+                      { header: 'Total', key: 'total' },
+                      { header: 'Pending', key: 'pending' },
+                      { header: 'Disposed', key: 'disposed' },
+                      { header: 'SLA Breached', key: 'sla_breached' },
+                      { header: 'Disposal Rate %', key: 'disposal_rate' },
+                    ],
+                    regionData, 'region-report.csv'
+                  )}
+                  onPDF={() => downloadPDF(
+                    'Region-wise Report',
+                    [
+                      { header: 'Region', key: 'region' },
+                      { header: 'Total', key: 'total' },
+                      { header: 'Pending', key: 'pending' },
+                      { header: 'Disposed', key: 'disposed' },
+                      { header: 'SLA Breached', key: 'sla_breached' },
+                      { header: 'Disposal Rate %', key: 'disposal_rate' },
+                    ],
+                    regionData, 'region-report.pdf'
+                  )}
+                />
                 <div className="bg-white rounded-xl border shadow-sm p-5">
                   <p className="text-sm font-semibold text-gray-700 mb-4">Region-wise Case Distribution</p>
                   <ResponsiveContainer width="100%" height={220}>
@@ -183,6 +254,39 @@ export default function Reports() {
             )}
 
             {tab === 'institution' && (
+              <div className="space-y-3">
+                <ExportBar
+                  onCSV={() => downloadCSV(
+                    [
+                      { header: 'Institution', key: 'name' },
+                      { header: 'AICTE ID', key: 'aicte_id' },
+                      { header: 'Region', key: 'region' },
+                      { header: 'Total', key: 'total_complaints' },
+                      { header: 'Pending', key: 'pending' },
+                      { header: 'Disposed', key: 'disposed' },
+                      { header: 'SLA Breached', key: 'sla_breached' },
+                      { header: 'Last Complaint', key: 'last_complaint_date' },
+                    ],
+                    institutionData.map(r => ({
+                      ...r,
+                      last_complaint_date: r.last_complaint_date ? new Date(r.last_complaint_date).toLocaleDateString() : '',
+                    })),
+                    'institution-report.csv'
+                  )}
+                  onPDF={() => downloadPDF(
+                    'Institution-wise Report',
+                    [
+                      { header: 'Institution', key: 'name' },
+                      { header: 'AICTE ID', key: 'aicte_id' },
+                      { header: 'Region', key: 'region' },
+                      { header: 'Total', key: 'total_complaints' },
+                      { header: 'Pending', key: 'pending' },
+                      { header: 'Disposed', key: 'disposed' },
+                      { header: 'SLA Breached', key: 'sla_breached' },
+                    ],
+                    institutionData, 'institution-report.pdf'
+                  )}
+                />
               <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
                 <table className="w-full text-sm">
                   <thead className="bg-gray-50">
@@ -208,10 +312,34 @@ export default function Reports() {
                   </tbody>
                 </table>
               </div>
+              </div>
             )}
 
             {tab === 'ageing' && ageingData && (
               <div className="space-y-5">
+                <ExportBar
+                  onCSV={() => downloadCSV(
+                    [{ header: 'Age Bucket', key: 'bucket' }, { header: 'Active Cases', key: 'count' }],
+                    [
+                      { bucket: 'Within 7 days', count: ageingData.within_7_days || 0 },
+                      { bucket: '8 – 30 days', count: ageingData.days_8_to_30 || 0 },
+                      { bucket: '31 – 60 days', count: ageingData.days_31_to_60 || 0 },
+                      { bucket: 'Over 60 days', count: ageingData.over_60_days || 0 },
+                    ],
+                    'ageing-report.csv'
+                  )}
+                  onPDF={() => downloadPDF(
+                    'Pending Case Ageing Analysis',
+                    [{ header: 'Age Bucket', key: 'bucket' }, { header: 'Active Cases', key: 'count' }],
+                    [
+                      { bucket: 'Within 7 days', count: ageingData.within_7_days || 0 },
+                      { bucket: '8 – 30 days', count: ageingData.days_8_to_30 || 0 },
+                      { bucket: '31 – 60 days', count: ageingData.days_31_to_60 || 0 },
+                      { bucket: 'Over 60 days', count: ageingData.over_60_days || 0 },
+                    ],
+                    'ageing-report.pdf'
+                  )}
+                />
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                   {[
                     { label: 'Within 7 days', value: ageingData.within_7_days, color: 'text-green-600 bg-green-50' },
@@ -248,6 +376,48 @@ export default function Reports() {
             )}
 
             {tab === 'overlap' && (
+              <div className="space-y-3">
+                <ExportBar
+                  onCSV={() => downloadCSV(
+                    [
+                      { header: 'Institution', key: 'institution_name' },
+                      { header: 'AICTE ID', key: 'aicte_id' },
+                      { header: 'Case 1', key: 'case1_id' },
+                      { header: 'Bureau 1', key: 'bureau1' },
+                      { header: 'Case 2', key: 'case2_id' },
+                      { header: 'Bureau 2', key: 'bureau2' },
+                      { header: 'Match Type', key: 'match_type' },
+                      { header: 'Detected', key: 'detected_at' },
+                      { header: 'Status', key: 'status_label' },
+                      { header: 'Resolved By', key: 'resolved_by' },
+                    ],
+                    overlapData.map(r => ({
+                      ...r,
+                      detected_at: new Date(r.detected_at).toLocaleDateString(),
+                      status_label: r.is_resolved ? 'Resolved' : 'Active',
+                    })),
+                    'overlap-report.csv'
+                  )}
+                  onPDF={() => downloadPDF(
+                    'Overlap / Duplicate Cases Report',
+                    [
+                      { header: 'Institution', key: 'institution_name' },
+                      { header: 'Case 1', key: 'case1_id' },
+                      { header: 'Bureau 1', key: 'bureau1' },
+                      { header: 'Case 2', key: 'case2_id' },
+                      { header: 'Bureau 2', key: 'bureau2' },
+                      { header: 'Match Type', key: 'match_type' },
+                      { header: 'Detected', key: 'detected_at' },
+                      { header: 'Status', key: 'status_label' },
+                    ],
+                    overlapData.map(r => ({
+                      ...r,
+                      detected_at: new Date(r.detected_at).toLocaleDateString(),
+                      status_label: r.is_resolved ? 'Resolved' : 'Active',
+                    })),
+                    'overlap-report.pdf'
+                  )}
+                />
               <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
                 <table className="w-full text-sm">
                   <thead className="bg-gray-50">
@@ -277,6 +447,7 @@ export default function Reports() {
                     )}
                   </tbody>
                 </table>
+              </div>
               </div>
             )}
           </>
