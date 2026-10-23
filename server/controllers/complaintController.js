@@ -54,8 +54,10 @@ const detectOverlap = async (complaintId, institutionId, bureau, client) => {
 
   // Pass 2: Fuzzy institution name match — catches variant spellings / near-duplicate institution records
   // Requires pg_trgm extension (migration 001_ai_overlap.sql)
+  // SAVEPOINT prevents a failed similarity() from aborting the outer transaction
   let fuzzyInstitutions = { rows: [] };
   try {
+    await client.query('SAVEPOINT fuzzy_check');
     fuzzyInstitutions = await client.query(
       `SELECT i2.id
        FROM institutions i1
@@ -63,8 +65,9 @@ const detectOverlap = async (complaintId, institutionId, bureau, client) => {
        WHERE i1.id = $1 AND similarity(i1.name, i2.name) > 0.5`,
       [institutionId]
     );
+    await client.query('RELEASE SAVEPOINT fuzzy_check');
   } catch (_) {
-    // pg_trgm not yet enabled — fuzzy pass skipped until migration runs
+    await client.query('ROLLBACK TO SAVEPOINT fuzzy_check');
   }
 
   for (const simInst of fuzzyInstitutions.rows) {
@@ -257,15 +260,14 @@ const updateComplaintStatus = async (req, res) => {
       const targets = await client.query(
         `SELECT id FROM users WHERE role IN ('senior_management', 'admin') AND is_active = TRUE`
       );
-      const inst = await client.query(
-        `SELECT i.name FROM institutions i JOIN complaints c ON c.institution_id = i.id WHERE c.id = $1`, [id]
-      );
-      const instName = inst.rows[0]?.name || 'Unknown';
+      const instName = complaint.institution_id
+        ? (await client.query('SELECT name FROM institutions WHERE id = $1', [complaint.institution_id])).rows[0]?.name || 'Unknown'
+        : 'Unknown';
       const msg = `Escalation Alert: Case ${complaint.case_id} for "${instName}" has been escalated and requires senior review.`;
       for (const u of targets.rows) {
         await client.query(
           'INSERT INTO notifications (user_id, message, type, complaint_id) VALUES ($1,$2,$3,$4)',
-          [u.id, msg, 'escalation', id]
+          [u.id, msg, 'escalation', complaint.id]
         );
       }
     }
