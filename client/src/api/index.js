@@ -17,9 +17,9 @@ export const getOfficers = () => axios.get('/api/auth/officers');
 
 export const getInstitutionProfile = (id) => axios.get(`/api/complaints/institutions/${id}/profile`);
 export const getBureauReport = (params) => axios.get('/api/reports/bureau', { params });
-export const getRegionReport = () => axios.get('/api/reports/region');
-export const getInstitutionReport = () => axios.get('/api/reports/institution');
-export const getAgeingReport = () => axios.get('/api/reports/ageing');
+export const getRegionReport = (params) => axios.get('/api/reports/region', { params });
+export const getInstitutionReport = (params) => axios.get('/api/reports/institution', { params });
+export const getAgeingReport = (params) => axios.get('/api/reports/ageing', { params });
 export const getOverlapReport = () => axios.get('/api/reports/overlap');
 
 export const getAllUsers = () => axios.get('/api/admin/users');

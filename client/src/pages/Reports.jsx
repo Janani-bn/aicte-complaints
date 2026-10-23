@@ -24,6 +24,40 @@ const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov
 const currentYear = new Date().getFullYear();
 const YEARS = [currentYear, currentYear - 1, currentYear - 2];
 
+const PeriodSelector = ({ period, setPeriod, year, setYear, month, setMonth, quarter, setQuarter }) => (
+  <div className="bg-white rounded-xl border shadow-sm p-4 flex flex-wrap items-center gap-3">
+    <span className="text-sm font-medium text-gray-600">Period:</span>
+    {['all', 'monthly', 'quarterly', 'yearly'].map(p => (
+      <button key={p} onClick={() => setPeriod(p)}
+        className={`px-3 py-1 rounded-full text-sm font-medium transition capitalize
+          ${period === p ? 'bg-indigo-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
+        {p === 'all' ? 'All Time' : p}
+      </button>
+    ))}
+    {period !== 'all' && (
+      <select value={year} onChange={e => setYear(e.target.value)}
+        className="border border-gray-300 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
+        {YEARS.map(y => <option key={y} value={y}>{y}</option>)}
+      </select>
+    )}
+    {period === 'monthly' && (
+      <select value={month} onChange={e => setMonth(e.target.value)}
+        className="border border-gray-300 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
+        {MONTHS.map((m, i) => <option key={i} value={i + 1}>{m}</option>)}
+      </select>
+    )}
+    {period === 'quarterly' && (
+      <select value={quarter} onChange={e => setQuarter(e.target.value)}
+        className="border border-gray-300 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
+        <option value={1}>Q1 (Jan–Mar)</option>
+        <option value={2}>Q2 (Apr–Jun)</option>
+        <option value={3}>Q3 (Jul–Sep)</option>
+        <option value={4}>Q4 (Oct–Dec)</option>
+      </select>
+    )}
+  </div>
+);
+
 export default function Reports() {
   const [tab, setTab] = useState('bureau');
   const [bureauData, setBureauData] = useState([]);
@@ -37,19 +71,20 @@ export default function Reports() {
   const [month, setMonth] = useState(new Date().getMonth() + 1);
   const [quarter, setQuarter] = useState(Math.ceil((new Date().getMonth() + 1) / 3));
 
-  const loadBureau = () => {
-    setLoading(true);
-    const params = period !== 'all' ? { period, year, month, quarter } : {};
-    getBureauReport(params).then(r => setBureauData(r.data)).finally(() => setLoading(false));
-  };
+  const periodParams = period !== 'all' ? { period, year, month, quarter } : {};
+
+  const loadBureau    = () => { setLoading(true); getBureauReport(periodParams).then(r => setBureauData(r.data)).finally(() => setLoading(false)); };
+  const loadRegion    = () => { setLoading(true); getRegionReport(periodParams).then(r => setRegionData(r.data)).finally(() => setLoading(false)); };
+  const loadInstitution = () => { setLoading(true); getInstitutionReport(periodParams).then(r => setInstitutionData(r.data)).finally(() => setLoading(false)); };
+  const loadAgeing    = () => { setLoading(true); getAgeingReport(periodParams).then(r => setAgeingData(r.data)).finally(() => setLoading(false)); };
 
   useEffect(() => {
     setLoading(true);
     const loaders = {
       bureau: loadBureau,
-      region: () => getRegionReport().then(r => setRegionData(r.data)).finally(() => setLoading(false)),
-      institution: () => getInstitutionReport().then(r => setInstitutionData(r.data)).finally(() => setLoading(false)),
-      ageing: () => getAgeingReport().then(r => setAgeingData(r.data)).finally(() => setLoading(false)),
+      region: loadRegion,
+      institution: loadInstitution,
+      ageing: loadAgeing,
       overlap: () => getOverlapReport().then(r => setOverlapData(r.data)).finally(() => setLoading(false)),
     };
     loaders[tab]?.();
@@ -57,6 +92,9 @@ export default function Reports() {
 
   useEffect(() => {
     if (tab === 'bureau') loadBureau();
+    else if (tab === 'region') loadRegion();
+    else if (tab === 'institution') loadInstitution();
+    else if (tab === 'ageing') loadAgeing();
   }, [period, year, month, quarter]);
 
   const tabs = [
@@ -118,37 +156,7 @@ export default function Reports() {
                     bureauData, 'bureau-report.pdf'
                   )}
                 />
-                <div className="bg-white rounded-xl border shadow-sm p-4 flex flex-wrap items-center gap-3">
-                  <span className="text-sm font-medium text-gray-600">Period:</span>
-                  {['all', 'monthly', 'quarterly', 'yearly'].map(p => (
-                    <button key={p} onClick={() => setPeriod(p)}
-                      className={`px-3 py-1 rounded-full text-sm font-medium transition capitalize
-                        ${period === p ? 'bg-indigo-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
-                      {p === 'all' ? 'All Time' : p}
-                    </button>
-                  ))}
-                  {period !== 'all' && (
-                    <select value={year} onChange={e => setYear(e.target.value)}
-                      className="border border-gray-300 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
-                      {YEARS.map(y => <option key={y} value={y}>{y}</option>)}
-                    </select>
-                  )}
-                  {period === 'monthly' && (
-                    <select value={month} onChange={e => setMonth(e.target.value)}
-                      className="border border-gray-300 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
-                      {MONTHS.map((m, i) => <option key={i} value={i + 1}>{m}</option>)}
-                    </select>
-                  )}
-                  {period === 'quarterly' && (
-                    <select value={quarter} onChange={e => setQuarter(e.target.value)}
-                      className="border border-gray-300 rounded-lg px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
-                      <option value={1}>Q1 (Jan–Mar)</option>
-                      <option value={2}>Q2 (Apr–Jun)</option>
-                      <option value={3}>Q3 (Jul–Sep)</option>
-                      <option value={4}>Q4 (Oct–Dec)</option>
-                    </select>
-                  )}
-                </div>
+                <PeriodSelector period={period} setPeriod={setPeriod} year={year} setYear={setYear} month={month} setMonth={setMonth} quarter={quarter} setQuarter={setQuarter} />
                 <div className="bg-white rounded-xl border shadow-sm p-5">
                   <p className="text-sm font-semibold text-gray-700 mb-4">Bureau / Cell Performance</p>
                   <ResponsiveContainer width="100%" height={220}>
@@ -191,6 +199,7 @@ export default function Reports() {
 
             {tab === 'region' && (
               <div className="space-y-5">
+                <PeriodSelector period={period} setPeriod={setPeriod} year={year} setYear={setYear} month={month} setMonth={setMonth} quarter={quarter} setQuarter={setQuarter} />
                 <ExportBar
                   onCSV={() => downloadCSV(
                     [
@@ -255,6 +264,7 @@ export default function Reports() {
 
             {tab === 'institution' && (
               <div className="space-y-3">
+                <PeriodSelector period={period} setPeriod={setPeriod} year={year} setYear={setYear} month={month} setMonth={setMonth} quarter={quarter} setQuarter={setQuarter} />
                 <ExportBar
                   onCSV={() => downloadCSV(
                     [
@@ -317,6 +327,7 @@ export default function Reports() {
 
             {tab === 'ageing' && ageingData && (
               <div className="space-y-5">
+                <PeriodSelector period={period} setPeriod={setPeriod} year={year} setYear={setYear} month={month} setMonth={setMonth} quarter={quarter} setQuarter={setQuarter} />
                 <ExportBar
                   onCSV={() => downloadCSV(
                     [{ header: 'Age Bucket', key: 'bucket' }, { header: 'Active Cases', key: 'count' }],

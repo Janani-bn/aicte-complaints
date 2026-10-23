@@ -40,7 +40,21 @@ const bureauReport = async (req, res) => {
 };
 
 const regionReport = async (req, res) => {
+  const { period, year, month, quarter } = req.query;
   try {
+    let dateFilter = '';
+    const params = [];
+    if (period === 'monthly' && year && month) {
+      dateFilter = `WHERE EXTRACT(YEAR FROM c.date_of_receipt) = $1 AND EXTRACT(MONTH FROM c.date_of_receipt) = $2`;
+      params.push(year, month);
+    } else if (period === 'quarterly' && year && quarter) {
+      const qStart = (parseInt(quarter) - 1) * 3 + 1;
+      dateFilter = `WHERE EXTRACT(YEAR FROM c.date_of_receipt) = $1 AND EXTRACT(MONTH FROM c.date_of_receipt) BETWEEN $2 AND $3`;
+      params.push(year, qStart, qStart + 2);
+    } else if (period === 'yearly' && year) {
+      dateFilter = `WHERE EXTRACT(YEAR FROM c.date_of_receipt) = $1`;
+      params.push(year);
+    }
     const result = await pool.query(`
       SELECT i.region,
              COUNT(*) as total,
@@ -49,8 +63,9 @@ const regionReport = async (req, res) => {
              COUNT(*) FILTER (WHERE c.expected_disposal_date < NOW() AND c.status != 'disposed') as sla_breached,
              ROUND(COUNT(*) FILTER (WHERE c.status='disposed')::numeric / NULLIF(COUNT(*),0) * 100, 1) as disposal_rate
       FROM complaints c JOIN institutions i ON c.institution_id = i.id
+      ${dateFilter}
       GROUP BY i.region ORDER BY total DESC
-    `);
+    `, params);
     res.json(result.rows);
   } catch (err) {
     res.status(500).json({ message: 'Server error.' });
@@ -58,7 +73,21 @@ const regionReport = async (req, res) => {
 };
 
 const institutionReport = async (req, res) => {
+  const { period, year, month, quarter } = req.query;
   try {
+    let joinFilter = '';
+    const params = [];
+    if (period === 'monthly' && year && month) {
+      joinFilter = `AND EXTRACT(YEAR FROM c.date_of_receipt) = $1 AND EXTRACT(MONTH FROM c.date_of_receipt) = $2`;
+      params.push(year, month);
+    } else if (period === 'quarterly' && year && quarter) {
+      const qStart = (parseInt(quarter) - 1) * 3 + 1;
+      joinFilter = `AND EXTRACT(YEAR FROM c.date_of_receipt) = $1 AND EXTRACT(MONTH FROM c.date_of_receipt) BETWEEN $2 AND $3`;
+      params.push(year, qStart, qStart + 2);
+    } else if (period === 'yearly' && year) {
+      joinFilter = `AND EXTRACT(YEAR FROM c.date_of_receipt) = $1`;
+      params.push(year);
+    }
     const result = await pool.query(`
       SELECT i.id, i.name, i.aicte_id, i.region,
              COUNT(c.id) as total_complaints,
@@ -67,10 +96,10 @@ const institutionReport = async (req, res) => {
              COUNT(c.id) FILTER (WHERE c.expected_disposal_date < NOW() AND c.status != 'disposed') as sla_breached,
              MAX(c.submitted_at) as last_complaint_date
       FROM institutions i
-      LEFT JOIN complaints c ON i.id = c.institution_id
+      LEFT JOIN complaints c ON i.id = c.institution_id ${joinFilter}
       GROUP BY i.id, i.name, i.aicte_id, i.region
       ORDER BY total_complaints DESC
-    `);
+    `, params);
     res.json(result.rows);
   } catch (err) {
     res.status(500).json({ message: 'Server error.' });
@@ -78,15 +107,29 @@ const institutionReport = async (req, res) => {
 };
 
 const ageingReport = async (req, res) => {
+  const { period, year, month, quarter } = req.query;
   try {
+    let dateFilter = "WHERE status != 'disposed'";
+    const params = [];
+    if (period === 'monthly' && year && month) {
+      dateFilter += ` AND EXTRACT(YEAR FROM date_of_receipt) = $1 AND EXTRACT(MONTH FROM date_of_receipt) = $2`;
+      params.push(year, month);
+    } else if (period === 'quarterly' && year && quarter) {
+      const qStart = (parseInt(quarter) - 1) * 3 + 1;
+      dateFilter += ` AND EXTRACT(YEAR FROM date_of_receipt) = $1 AND EXTRACT(MONTH FROM date_of_receipt) BETWEEN $2 AND $3`;
+      params.push(year, qStart, qStart + 2);
+    } else if (period === 'yearly' && year) {
+      dateFilter += ` AND EXTRACT(YEAR FROM date_of_receipt) = $1`;
+      params.push(year);
+    }
     const result = await pool.query(`
       SELECT
         SUM(CASE WHEN NOW()::date - date_of_receipt::date <= 7 THEN 1 ELSE 0 END) as within_7_days,
         SUM(CASE WHEN NOW()::date - date_of_receipt::date BETWEEN 8 AND 30 THEN 1 ELSE 0 END) as days_8_to_30,
         SUM(CASE WHEN NOW()::date - date_of_receipt::date BETWEEN 31 AND 60 THEN 1 ELSE 0 END) as days_31_to_60,
         SUM(CASE WHEN NOW()::date - date_of_receipt::date > 60 THEN 1 ELSE 0 END) as over_60_days
-      FROM complaints WHERE status != 'disposed'
-    `);
+      FROM complaints ${dateFilter}
+    `, params);
     res.json(result.rows[0]);
   } catch (err) {
     res.status(500).json({ message: 'Server error.' });
