@@ -106,7 +106,7 @@ export default function Reports() {
   ];
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-indigo-50/40 to-violet-50/30">
       <div className="max-w-6xl mx-auto p-6">
         <h1 className="text-2xl font-bold text-gray-900 mb-1">Reports & Analytics</h1>
         <p className="text-gray-500 text-sm mb-6">Comprehensive data-driven insights on complaint management</p>

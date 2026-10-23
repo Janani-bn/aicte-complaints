@@ -23,12 +23,12 @@ export default function ComplaintsList() {
   const f = (key, val) => setFilters(prev => ({ ...prev, [key]: val }));
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-indigo-50/40 to-violet-50/30">
       <div className="max-w-7xl mx-auto p-6">
         <div className="flex items-center justify-between mb-5">
           <h1 className="text-xl font-bold text-gray-900">All Cases</h1>
           <Link to="/complaints/new"
-            className="bg-indigo-900 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-800 transition">
+            className="bg-gradient-to-r from-indigo-600 to-violet-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:from-indigo-700 hover:to-violet-700 transition shadow-sm">
             + Register Case
           </Link>
         </div>
@@ -70,7 +70,7 @@ export default function ComplaintsList() {
             </div>
             <div className="flex gap-2">
               <button onClick={load}
-                className="flex-1 bg-indigo-900 text-white py-2 rounded-lg text-sm font-semibold hover:bg-indigo-800 transition">
+                className="flex-1 bg-indigo-600 text-white py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700 transition">
                 Search
               </button>
               <button onClick={() => setFilters({ search: '', status: '', bureau: '', region: '', category: '', date_from: '', date_to: '' })}

@@ -24,10 +24,10 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-indigo-50 flex items-center justify-center">
+    <div className="min-h-screen bg-gradient-to-br from-indigo-100 via-violet-50 to-blue-100 flex items-center justify-center">
       <div className="bg-white rounded-2xl shadow-xl p-10 w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="w-16 h-16 bg-indigo-900 rounded-xl flex items-center justify-center mx-auto mb-4">
+          <div className="w-16 h-16 bg-gradient-to-br from-indigo-500 to-violet-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-indigo-200">
             <span className="text-white font-bold text-2xl">A</span>
           </div>
           <h1 className="text-2xl font-bold text-gray-900">AICTE Case Tracker</h1>
@@ -50,7 +50,7 @@ export default function Login() {
               placeholder="Enter password" />
           </div>
           <button type="submit" disabled={loading}
-            className="w-full bg-indigo-900 text-white py-2.5 rounded-lg font-semibold hover:bg-indigo-800 transition disabled:opacity-50">
+            className="w-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white py-2.5 rounded-lg font-semibold hover:from-indigo-700 hover:to-violet-700 transition disabled:opacity-50 shadow-md shadow-indigo-200">
             {loading ? 'Signing in...' : 'Sign In'}
           </button>
         </form>

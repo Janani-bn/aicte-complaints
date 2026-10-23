@@ -28,28 +28,28 @@ export default function Dashboard() {
   ].filter(d => d.value > 0);
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-7xl mx-auto p-6">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-indigo-50/40 to-violet-50/30">
+      <div className="max-w-7xl mx-auto p-6 min-h-screen">
         <div className="flex items-center justify-between mb-6">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
             <p className="text-gray-500 text-sm">Institution Complaint & Case Monitoring</p>
           </div>
           <Link to="/complaints/new"
-            className="bg-indigo-900 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-800 transition">
+            className="bg-gradient-to-r from-indigo-600 to-violet-600 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:from-indigo-700 hover:to-violet-700 transition shadow-sm">
             + Register Case
           </Link>
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 mb-6">
           {[
-            { label: 'Total', value: stats.total, color: 'text-gray-800', bg: 'bg-white' },
-            { label: 'Pending', value: stats.pending, color: 'text-yellow-600', bg: 'bg-white' },
-            { label: 'Under Process', value: stats.under_process, color: 'text-blue-600', bg: 'bg-white' },
-            { label: 'Transferred', value: stats.transferred, color: 'text-purple-600', bg: 'bg-white' },
-            { label: 'Escalated', value: stats.escalated, color: 'text-red-600', bg: 'bg-white' },
-            { label: 'Disposed', value: stats.disposed, color: 'text-green-600', bg: 'bg-white' },
-            { label: 'SLA Breached', value: stats.sla_breached, color: 'text-red-700 font-bold', bg: parseInt(stats.sla_breached) > 0 ? 'bg-red-50 border-red-200' : 'bg-white' },
+            { label: 'Total', value: stats.total, color: 'text-indigo-700 font-bold', bg: 'bg-gradient-to-br from-indigo-50 to-white border-indigo-100' },
+            { label: 'Pending', value: stats.pending, color: 'text-amber-600 font-bold', bg: 'bg-gradient-to-br from-amber-50 to-white border-amber-100' },
+            { label: 'Under Process', value: stats.under_process, color: 'text-blue-600 font-bold', bg: 'bg-gradient-to-br from-blue-50 to-white border-blue-100' },
+            { label: 'Transferred', value: stats.transferred, color: 'text-violet-600 font-bold', bg: 'bg-gradient-to-br from-violet-50 to-white border-violet-100' },
+            { label: 'Escalated', value: stats.escalated, color: 'text-rose-600 font-bold', bg: 'bg-gradient-to-br from-rose-50 to-white border-rose-100' },
+            { label: 'Disposed', value: stats.disposed, color: 'text-emerald-600 font-bold', bg: 'bg-gradient-to-br from-emerald-50 to-white border-emerald-100' },
+            { label: 'SLA Breached', value: stats.sla_breached, color: 'text-red-700 font-bold', bg: parseInt(stats.sla_breached) > 0 ? 'bg-red-50 border-red-300' : 'bg-gradient-to-br from-gray-50 to-white border-gray-100' },
           ].map(s => (
             <div key={s.label} className={`${s.bg} rounded-xl border shadow-sm p-4 text-center`}>
               <p className="text-xs text-gray-400 mb-1">{s.label}</p>

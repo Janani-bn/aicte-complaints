@@ -35,11 +35,11 @@ export default function Navbar() {
   };
 
   return (
-    <nav className="bg-indigo-900 text-white px-6 py-3 flex items-center justify-between shadow-lg">
+    <nav className="bg-gradient-to-r from-indigo-600 via-indigo-700 to-violet-700 text-white px-6 py-3 flex items-center justify-between shadow-lg">
       <div className="flex items-center gap-6">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 bg-white rounded flex items-center justify-center">
-            <span className="text-indigo-900 font-bold text-sm">A</span>
+          <div className="w-8 h-8 bg-white/20 border border-white/30 rounded-lg flex items-center justify-center">
+            <span className="text-white font-bold text-sm">A</span>
           </div>
           <span className="font-bold text-base">AICTE Case Tracker</span>
         </div>
