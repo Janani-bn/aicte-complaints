@@ -256,24 +256,24 @@ const updateComplaintStatus = async (req, res) => {
       await detectOverlap(parseInt(id), complaint.institution_id, transferred_to_bureau, client);
     }
 
-    if (status === 'escalated') {
-      const targets = await client.query(
-        `SELECT id FROM users WHERE role IN ('senior_management', 'admin') AND is_active = TRUE`
-      );
-      const instName = complaint.institution_id
-        ? (await client.query('SELECT name FROM institutions WHERE id = $1', [complaint.institution_id])).rows[0]?.name || 'Unknown'
-        : 'Unknown';
-      const msg = `Escalation Alert: Case ${complaint.case_id} for "${instName}" has been escalated and requires senior review.`;
-      for (const u of targets.rows) {
-        await client.query(
-          'INSERT INTO notifications (user_id, message, type, complaint_id) VALUES ($1,$2,$3,$4)',
-          [u.id, msg, 'escalation', complaint.id]
-        );
-      }
-    }
-
     await client.query('COMMIT');
     res.json({ message: `Status updated to ${status}.` });
+
+    if (status === 'escalated') {
+      pool.query(`SELECT id FROM users WHERE role IN ('senior_management', 'admin') AND is_active = TRUE`)
+        .then(async ({ rows: targets }) => {
+          const instRes = await pool.query('SELECT name FROM institutions WHERE id = $1', [complaint.institution_id]);
+          const instName = instRes.rows[0]?.name || 'Unknown';
+          const msg = `Escalation Alert: Case ${complaint.case_id} for "${instName}" has been escalated and requires senior review.`;
+          for (const u of targets) {
+            await pool.query(
+              'INSERT INTO notifications (user_id, message, type, complaint_id) VALUES ($1,$2,$3,$4)',
+              [u.id, msg, 'escalation', complaint.id]
+            );
+          }
+        })
+        .catch(err => console.error('Escalation notification error (non-fatal):', err.message));
+    }
   } catch (err) {
     await client.query('ROLLBACK');
     console.error(err);
