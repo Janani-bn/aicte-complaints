@@ -27,6 +27,7 @@ const login = async (req, res) => {
     const user = result.rows[0];
     const match = await bcrypt.compare(password, user.password);
     if (!match) return res.status(400).json({ message: 'Invalid credentials.' });
+    if (user.is_active === false) return res.status(403).json({ message: 'Account deactivated. Contact admin.' });
     const token = jwt.sign(
       { id: user.id, email: user.email, role: user.role, bureau_cell: user.bureau_cell, region: user.region },
       process.env.JWT_SECRET,

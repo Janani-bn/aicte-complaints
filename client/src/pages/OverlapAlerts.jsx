@@ -57,10 +57,13 @@ export default function OverlapAlerts() {
                 className={`bg-white rounded-xl border shadow-sm p-5 ${!a.is_resolved ? 'border-l-4 border-l-orange-400' : 'border-l-4 border-l-green-400'}`}>
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-2">
+                    <div className="flex items-center gap-2 mb-2 flex-wrap">
                       {!a.is_resolved
                         ? <span className="text-xs bg-orange-100 text-orange-700 font-semibold px-2 py-0.5 rounded-full">⚠ Active Overlap</span>
                         : <span className="text-xs bg-green-100 text-green-700 font-semibold px-2 py-0.5 rounded-full">✓ Resolved</span>}
+                      {a.match_type === 'fuzzy'
+                        ? <span className="text-xs bg-purple-100 text-purple-700 font-semibold px-2 py-0.5 rounded-full">🤖 AI-Detected</span>
+                        : <span className="text-xs bg-blue-100 text-blue-700 font-semibold px-2 py-0.5 rounded-full">Exact Match</span>}
                       <span className="text-sm font-bold text-gray-800">{a.institution_name}</span>
                       <span className="text-xs text-gray-400">{a.aicte_id}</span>
                     </div>

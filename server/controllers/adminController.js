@@ -1,4 +1,73 @@
 const pool = require('../config/db');
+const bcrypt = require('bcryptjs');
+
+const getUsers = async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT id, name, email, role, bureau_cell, region, is_active, created_at FROM users ORDER BY created_at DESC'
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error.' });
+  }
+};
+
+const updateUser = async (req, res) => {
+  const { id } = req.params;
+  const { name, role, bureau_cell, region } = req.body;
+  try {
+    const result = await pool.query(
+      `UPDATE users SET name = COALESCE($1, name), role = COALESCE($2, role),
+       bureau_cell = COALESCE($3, bureau_cell), region = COALESCE($4, region)
+       WHERE id = $5 RETURNING id, name, email, role, bureau_cell, region, is_active`,
+      [name, role, bureau_cell, region, id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ message: 'User not found.' });
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error.' });
+  }
+};
+
+const toggleUserActive = async (req, res) => {
+  const { id } = req.params;
+  try {
+    if (parseInt(id) === req.user.id) {
+      return res.status(400).json({ message: 'Cannot deactivate your own account.' });
+    }
+    const result = await pool.query(
+      'UPDATE users SET is_active = NOT is_active WHERE id = $1 RETURNING id, name, email, role, is_active',
+      [id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ message: 'User not found.' });
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error.' });
+  }
+};
+
+const resetUserPassword = async (req, res) => {
+  const { id } = req.params;
+  const { password } = req.body;
+  try {
+    if (!password || password.length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters.' });
+    }
+    const hashed = await bcrypt.hash(password, 10);
+    const result = await pool.query(
+      'UPDATE users SET password = $1 WHERE id = $2 RETURNING id, name, email',
+      [hashed, id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ message: 'User not found.' });
+    res.json({ message: 'Password reset successfully.' });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error.' });
+  }
+};
 
 const getDashboardStats = async (req, res) => {
   try {
@@ -72,4 +141,4 @@ const getDashboardStats = async (req, res) => {
   }
 };
 
-module.exports = { getDashboardStats };
+module.exports = { getDashboardStats, getUsers, updateUser, toggleUserActive, resetUserPassword };

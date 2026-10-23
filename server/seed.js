@@ -9,6 +9,7 @@ async function seed() {
 
     // Users
     const passwords = await Promise.all([
+      bcrypt.hash('admin123', 10),
       bcrypt.hash('password123', 10),
       bcrypt.hash('password123', 10),
       bcrypt.hash('password123', 10),
@@ -17,10 +18,11 @@ async function seed() {
 
     await client.query(`
       INSERT INTO users (name, email, password, role, bureau_cell, region) VALUES
-      ('Rajesh Kumar', 'rb.officer@aicte.in', $1, 'rb_officer', 'RB', 'South'),
-      ('Priya Sharma', 'pgrc.officer@aicte.in', $2, 'pgrc_officer', 'PGRC', 'North'),
-      ('Anand Verma', 'bureau.officer@aicte.in', $3, 'bureau_officer', 'Approval Bureau', 'West'),
-      ('Sunita Rao', 'senior@aicte.in', $4, 'senior_management', NULL, NULL)
+      ('System Admin', 'admin@aicte.in', $1, 'admin', NULL, NULL),
+      ('Rajesh Kumar', 'rb.officer@aicte.in', $2, 'rb_officer', 'RB', 'South'),
+      ('Priya Sharma', 'pgrc.officer@aicte.in', $3, 'pgrc_officer', 'PGRC', 'North'),
+      ('Anand Verma', 'bureau.officer@aicte.in', $4, 'bureau_officer', 'Approval Bureau', 'West'),
+      ('Sunita Rao', 'senior@aicte.in', $5, 'senior_management', NULL, NULL)
       ON CONFLICT (email) DO NOTHING
     `, passwords);
 
@@ -139,11 +141,11 @@ async function seed() {
     await client.query('COMMIT');
     console.log('✅ Seed complete!');
     console.log('\nLogin credentials:');
-    console.log('  Admin:          admin@aicte.in       / admin123');
-    console.log('  RB Officer:     rb.officer@aicte.in  / password123');
-    console.log('  PGRC Officer:   pgrc.officer@aicte.in / password123');
+    console.log('  Admin:          admin@aicte.in         / admin123');
+    console.log('  RB Officer:     rb.officer@aicte.in    / password123');
+    console.log('  PGRC Officer:   pgrc.officer@aicte.in  / password123');
     console.log('  Bureau Officer: bureau.officer@aicte.in / password123');
-    console.log('  Senior Mgmt:    senior@aicte.in      / password123');
+    console.log('  Senior Mgmt:    senior@aicte.in        / password123');
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('❌ Seed failed:', err.message);

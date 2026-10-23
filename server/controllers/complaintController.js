@@ -4,47 +4,77 @@ const path = require('path');
 
 const SLA_DAYS = parseInt(process.env.SLA_DAYS || '30');
 
+const sendOverlapNotifications = async (complaintId, otherId, institutionId, matchType, client) => {
+  const allOfficers = await client.query(
+    `SELECT DISTINCT assigned_officer FROM complaints WHERE id IN ($1,$2) AND assigned_officer IS NOT NULL`,
+    [complaintId, otherId]
+  );
+  const admins = await client.query("SELECT id FROM users WHERE role = 'admin'");
+  const targets = [...allOfficers.rows.map(r => r.assigned_officer), ...admins.rows.map(r => r.id)];
+  const unique = [...new Set(targets)];
+
+  const inst = await client.query('SELECT name FROM institutions WHERE id = $1', [institutionId]);
+  const label = matchType === 'fuzzy' ? 'AI-Detected Potential Overlap' : 'Overlap Alert';
+  const msg = `${label}: Multiple bureaus handling complaints for "${inst.rows[0]?.name}". Coordination required.`;
+
+  for (const uid of unique) {
+    await client.query(
+      'INSERT INTO notifications (user_id, message, type, complaint_id) VALUES ($1,$2,$3,$4)',
+      [uid, msg, 'overlap', complaintId]
+    );
+  }
+};
+
+const createOverlapFlag = async (complaintId, otherId, institutionId, matchType, client) => {
+  const exists = await client.query(
+    `SELECT id FROM overlap_flags
+     WHERE ((complaint_id_1 = $1 AND complaint_id_2 = $2) OR (complaint_id_1 = $2 AND complaint_id_2 = $1))
+       AND is_resolved = FALSE`,
+    [complaintId, otherId]
+  );
+  if (exists.rows.length > 0) return;
+
+  await client.query(
+    'INSERT INTO overlap_flags (complaint_id_1, complaint_id_2, institution_id, match_type) VALUES ($1,$2,$3,$4)',
+    [complaintId, otherId, institutionId, matchType]
+  );
+  await sendOverlapNotifications(complaintId, otherId, institutionId, matchType, client);
+};
+
 const detectOverlap = async (complaintId, institutionId, bureau, client) => {
-  const others = await client.query(
-    `SELECT id, case_id, assigned_bureau, assigned_officer
-     FROM complaints
-     WHERE institution_id = $1
-       AND id != $2
-       AND assigned_bureau != $3
-       AND status NOT IN ('disposed')`,
+  // Pass 1: Exact institution match — complaints for the same institution handled by a different bureau
+  const exactOthers = await client.query(
+    `SELECT id FROM complaints
+     WHERE institution_id = $1 AND id != $2 AND assigned_bureau != $3 AND status NOT IN ('disposed')`,
     [institutionId, complaintId, bureau]
   );
+  for (const other of exactOthers.rows) {
+    await createOverlapFlag(complaintId, other.id, institutionId, 'exact', client);
+  }
 
-  for (const other of others.rows) {
-    const exists = await client.query(
-      `SELECT id FROM overlap_flags
-       WHERE ((complaint_id_1 = $1 AND complaint_id_2 = $2) OR (complaint_id_1 = $2 AND complaint_id_2 = $1))
-         AND is_resolved = FALSE`,
-      [complaintId, other.id]
+  // Pass 2: Fuzzy institution name match — catches variant spellings / near-duplicate institution records
+  // Requires pg_trgm extension (migration 001_ai_overlap.sql)
+  let fuzzyInstitutions = { rows: [] };
+  try {
+    fuzzyInstitutions = await client.query(
+      `SELECT i2.id
+       FROM institutions i1
+       JOIN institutions i2 ON i2.id != i1.id
+       WHERE i1.id = $1 AND similarity(i1.name, i2.name) > 0.5`,
+      [institutionId]
     );
-    if (exists.rows.length > 0) continue;
+  } catch (_) {
+    // pg_trgm not yet enabled — fuzzy pass skipped until migration runs
+  }
 
-    await client.query(
-      'INSERT INTO overlap_flags (complaint_id_1, complaint_id_2, institution_id) VALUES ($1,$2,$3)',
-      [complaintId, other.id, institutionId]
+  for (const simInst of fuzzyInstitutions.rows) {
+    const fuzzyOthers = await client.query(
+      `SELECT id FROM complaints
+       WHERE institution_id = $1 AND assigned_bureau != $2 AND status NOT IN ('disposed')`,
+      [simInst.id, bureau]
     );
-
-    const allOfficers = await client.query(
-      `SELECT DISTINCT assigned_officer FROM complaints WHERE id IN ($1,$2) AND assigned_officer IS NOT NULL`,
-      [complaintId, other.id]
-    );
-    const admins = await client.query("SELECT id FROM users WHERE role = 'admin'");
-    const targets = [...allOfficers.rows.map(r => r.assigned_officer), ...admins.rows.map(r => r.id)];
-    const unique = [...new Set(targets)];
-
-    const inst = await client.query('SELECT name FROM institutions WHERE id = $1', [institutionId]);
-    const msg = `Overlap Alert: Multiple bureaus handling complaints for "${inst.rows[0]?.name}". Coordination required.`;
-
-    for (const uid of unique) {
-      await client.query(
-        'INSERT INTO notifications (user_id, message, type, complaint_id) VALUES ($1,$2,$3,$4)',
-        [uid, msg, 'overlap', complaintId]
-      );
+    for (const other of fuzzyOthers.rows) {
+      await createOverlapFlag(complaintId, other.id, institutionId, 'fuzzy', client);
     }
   }
 };

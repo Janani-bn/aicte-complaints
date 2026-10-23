@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getNotifications, markRead } from '../api';
 
-const navLinks = [
+const baseLinks = [
   { to: '/dashboard', label: 'Dashboard' },
   { to: '/complaints', label: 'Cases' },
   { to: '/overlaps', label: 'Overlap Alerts' },
@@ -20,6 +20,10 @@ export default function Navbar() {
   useEffect(() => {
     if (user) getNotifications().then(r => setNotifs(r.data)).catch(() => {});
   }, [user, location.pathname]);
+
+  const navLinks = user?.role === 'admin'
+    ? [...baseLinks, { to: '/admin/users', label: 'Users' }]
+    : baseLinks;
 
   const unread = notifs.filter(n => !n.is_read).length;
   const overlapNotifs = notifs.filter(n => n.type === 'overlap' && !n.is_read).length;

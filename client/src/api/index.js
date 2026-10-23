@@ -20,3 +20,9 @@ export const getRegionReport = () => axios.get('/api/reports/region');
 export const getInstitutionReport = () => axios.get('/api/reports/institution');
 export const getAgeingReport = () => axios.get('/api/reports/ageing');
 export const getOverlapReport = () => axios.get('/api/reports/overlap');
+
+export const getAllUsers = () => axios.get('/api/admin/users');
+export const registerUser = (data) => axios.post('/api/auth/register', data);
+export const updateUser = (id, data) => axios.patch(`/api/admin/users/${id}`, data);
+export const toggleUserActive = (id) => axios.patch(`/api/admin/users/${id}/toggle-active`);
+export const resetUserPassword = (id, data) => axios.patch(`/api/admin/users/${id}/reset-password`, data);

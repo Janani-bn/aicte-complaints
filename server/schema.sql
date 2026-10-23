@@ -6,6 +6,7 @@ CREATE TABLE users (
   role VARCHAR(50) NOT NULL CHECK (role IN ('admin','rb_officer','pgrc_officer','bureau_officer','regional_officer','senior_management')),
   bureau_cell VARCHAR(100),
   region VARCHAR(100),
+  is_active BOOLEAN DEFAULT TRUE,
   created_at TIMESTAMP DEFAULT NOW()
 );
 
@@ -62,6 +63,7 @@ CREATE TABLE overlap_flags (
   complaint_id_1 INTEGER REFERENCES complaints(id),
   complaint_id_2 INTEGER REFERENCES complaints(id),
   institution_id INTEGER REFERENCES institutions(id),
+  match_type VARCHAR(20) DEFAULT 'exact',
   detected_at TIMESTAMP DEFAULT NOW(),
   is_resolved BOOLEAN DEFAULT FALSE,
   resolved_at TIMESTAMP,
@@ -79,9 +81,12 @@ CREATE TABLE notifications (
   created_at TIMESTAMP DEFAULT NOW()
 );
 
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
 CREATE INDEX idx_complaints_institution ON complaints(institution_id);
 CREATE INDEX idx_complaints_status ON complaints(status);
 CREATE INDEX idx_complaints_bureau ON complaints(assigned_bureau);
 CREATE INDEX idx_action_history_complaint ON action_history(complaint_id);
 CREATE INDEX idx_overlap_institution ON overlap_flags(institution_id);
+CREATE INDEX idx_institutions_name_trgm ON institutions USING GIN(name gin_trgm_ops);
 CREATE INDEX idx_notifications_user ON notifications(user_id);

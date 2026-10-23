@@ -10,6 +10,7 @@ import ComplaintDetail from './pages/ComplaintDetail';
 import OverlapAlerts from './pages/OverlapAlerts';
 import Reports from './pages/Reports';
 import InstitutionProfile from './pages/InstitutionProfile';
+import UserManagement from './pages/UserManagement';
 
 function Root() {
   const { user, loading } = useAuth();
@@ -36,6 +37,11 @@ export default function App() {
           <Route path="/overlaps" element={<ProtectedRoute><OverlapAlerts /></ProtectedRoute>} />
           <Route path="/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
           <Route path="/institutions/:id" element={<ProtectedRoute><InstitutionProfile /></ProtectedRoute>} />
+          <Route path="/admin/users" element={
+            <ProtectedRoute roles={['admin']}>
+              <UserManagement />
+            </ProtectedRoute>
+          } />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

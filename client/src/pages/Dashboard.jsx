@@ -64,7 +64,7 @@ export default function Dashboard() {
               <span className="text-red-500 text-xl">⚠️</span>
               <div>
                 <p className="font-semibold text-red-700">{overlapCount} Active Overlap Alert{overlapCount > 1 ? 's' : ''} — Coordination Required</p>
-                <p className="text-sm text-red-500">Multiple bureaus handling cases for the same institution. Click to review.</p>
+                <p className="text-sm text-red-500">AI-assisted detection: exact matches + fuzzy institution name similarity. Click to review.</p>
               </div>
             </div>
           </Link>
