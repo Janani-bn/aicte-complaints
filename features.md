@@ -3,6 +3,43 @@
 
 ---
 
+## What Makes This Project Unique
+
+### 1. Two-Pass AI Overlap Detection — Not Just Rule-Based
+Most systems check for duplicates using an exact ID match. Ours runs **two passes**:
+- Pass 1: Exact `institution_id` match (standard)
+- Pass 2: PostgreSQL `pg_trgm` trigram similarity — if two institution names are >50% similar, complaints about them are also flagged as potential overlaps
+
+This directly solves the problem statement's innovation requirement: *"identify complaints relating to the same institution even when the complaint descriptions or case references are different."* No other team is likely doing database-level fuzzy text similarity for this.
+
+Each overlap is badged as **🤖 AI-Detected** (purple) or **Exact Match** (blue) so officers know how the overlap was found.
+
+### 2. Role-Scoped Data at the SQL Level — Not Just the UI
+Most dashboards hide data in the frontend but the API still returns everything. In our system, the role filter is applied inside the SQL `WHERE` clause on the server. An RB Officer's API call physically cannot return PGRC cases — the query won't produce them. This is proper data isolation, not cosmetic hiding.
+
+### 3. Escalation Notification Chain to Senior Management
+When any officer escalates a case, **all active senior management and admin users automatically receive an in-app notification** with the case ID and institution name. This is fired asynchronously after the database commit so it never blocks the status update. Most systems require manual escalation emails.
+
+### 4. Four-Tier Colour-Coded Notification System
+Notifications are not generic — each type has a distinct colour in the bell dropdown:
+- 🔵 **Blue** — New case assigned to you
+- 🔴 **Red** — Overlap alert (multiple bureaus, coordination needed)
+- 🟠 **Orange** — Case escalated (senior review required)
+- 🟡 **Yellow** — SLA reminder (case due within 3 days)
+
+This lets an officer instantly know the urgency of a notification without reading it.
+
+### 5. Proactive Scheduled SLA Reminders via Cron Job
+The dashboard *shows* overdue cases passively. Our system also **proactively pushes** a notification to the assigned officer when their case is due within 3 days — via a `node-cron` job that runs every day at 8 AM. It deduplicates automatically (won't re-send if already notified today for the same case). Officers don't need to remember to check the dashboard.
+
+### 6. Export Respects Active Filters
+On the Reports page, if you filter the Bureau report to Q1 2026, clicking **Download PDF** or **Download CSV** exports exactly that filtered view — not all-time data. The period filter flows through the API call into the SQL query and into the export. This makes reports actually useful for periodic reviews.
+
+### 7. Institution Management Without Database Access
+Admins can add and edit institutions directly from the browser. Before this, adding a new institution required running SQL commands directly against the database. The AICTE ID is locked on edit (it's an immutable identifier), but all other fields are editable.
+
+---
+
 ## Problem Statement Summary
 AICTE receives complaints and grievance cases against institutions through multiple Bureaus/Cells (RB, PGRC, etc.) simultaneously. There is no single system to:
 - See all complaints for one institution in one place
