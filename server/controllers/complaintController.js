@@ -253,6 +253,23 @@ const updateComplaintStatus = async (req, res) => {
       await detectOverlap(parseInt(id), complaint.institution_id, transferred_to_bureau, client);
     }
 
+    if (status === 'escalated') {
+      const targets = await client.query(
+        `SELECT id FROM users WHERE role IN ('senior_management', 'admin') AND is_active = TRUE`
+      );
+      const inst = await client.query(
+        `SELECT i.name FROM institutions i JOIN complaints c ON c.institution_id = i.id WHERE c.id = $1`, [id]
+      );
+      const instName = inst.rows[0]?.name || 'Unknown';
+      const msg = `Escalation Alert: Case ${complaint.case_id} for "${instName}" has been escalated and requires senior review.`;
+      for (const u of targets.rows) {
+        await client.query(
+          'INSERT INTO notifications (user_id, message, type, complaint_id) VALUES ($1,$2,$3,$4)',
+          [u.id, msg, 'escalation', id]
+        );
+      }
+    }
+
     await client.query('COMMIT');
     res.json({ message: `Status updated to ${status}.` });
   } catch (err) {

@@ -27,6 +27,7 @@ export default function Navbar() {
 
   const unread = notifs.filter(n => !n.is_read).length;
   const overlapNotifs = notifs.filter(n => n.type === 'overlap' && !n.is_read).length;
+  const escalationNotifs = notifs.filter(n => n.type === 'escalation' && !n.is_read).length;
 
   const handleBell = () => {
     setShowNotif(!showNotif);
@@ -82,8 +83,8 @@ export default function Navbar() {
                 {notifs.length === 0
                   ? <div className="p-4 text-sm text-gray-400 text-center">No notifications</div>
                   : notifs.map(n => (
-                    <div key={n.id} className={`p-3 border-b text-sm ${n.is_read ? '' : 'bg-indigo-50'}`}>
-                      <p className={`${n.type === 'overlap' ? 'text-red-600 font-medium' : 'text-gray-700'}`}>{n.message}</p>
+                    <div key={n.id} className={`p-3 border-b text-sm ${n.is_read ? '' : n.type === 'escalation' ? 'bg-orange-50' : 'bg-indigo-50'}`}>
+                      <p className={`${n.type === 'overlap' ? 'text-red-600 font-medium' : n.type === 'escalation' ? 'text-orange-600 font-medium' : 'text-gray-700'}`}>{n.message}</p>
                       <p className="text-xs text-gray-400 mt-0.5">{new Date(n.created_at).toLocaleString()}</p>
                     </div>
                   ))}
