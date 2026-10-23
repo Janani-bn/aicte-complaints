@@ -5,7 +5,7 @@ const { verifyToken, requireRole } = require('../middleware/auth');
 const {
   createComplaint, getComplaints, getComplaintById, updateComplaintStatus,
   addRemark, resolveOverlap, getOverlapAlerts, getNotifications,
-  markNotificationsRead, getInstitutions, createInstitution, getInstitutionProfile
+  markNotificationsRead, getInstitutions, createInstitution, updateInstitution, getInstitutionProfile
 } = require('../controllers/complaintController');
 
 const storage = multer.diskStorage({
@@ -29,6 +29,7 @@ router.get('/notifications', verifyToken, getNotifications);
 router.patch('/notifications/read', verifyToken, markNotificationsRead);
 router.get('/institutions', verifyToken, getInstitutions);
 router.post('/institutions', verifyToken, requireRole('admin'), createInstitution);
+router.patch('/institutions/:id', verifyToken, requireRole('admin'), updateInstitution);
 router.get('/institutions/:id/profile', verifyToken, getInstitutionProfile);
 router.get('/:id', verifyToken, getComplaintById);
 router.patch('/:id/status', verifyToken, noReadOnly, updateComplaintStatus);

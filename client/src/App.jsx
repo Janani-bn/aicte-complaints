@@ -11,6 +11,7 @@ import OverlapAlerts from './pages/OverlapAlerts';
 import Reports from './pages/Reports';
 import InstitutionProfile from './pages/InstitutionProfile';
 import UserManagement from './pages/UserManagement';
+import InstitutionManagement from './pages/InstitutionManagement';
 
 function Root() {
   const { user, loading } = useAuth();
@@ -40,6 +41,11 @@ export default function App() {
           <Route path="/admin/users" element={
             <ProtectedRoute roles={['admin']}>
               <UserManagement />
+            </ProtectedRoute>
+          } />
+          <Route path="/admin/institutions" element={
+            <ProtectedRoute roles={['admin']}>
+              <InstitutionManagement />
             </ProtectedRoute>
           } />
         </Routes>

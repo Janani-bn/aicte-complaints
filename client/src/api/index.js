@@ -12,6 +12,7 @@ export const getNotifications = () => axios.get('/api/complaints/notifications')
 export const markRead = () => axios.patch('/api/complaints/notifications/read');
 export const getInstitutions = (params) => axios.get('/api/complaints/institutions', { params });
 export const createInstitution = (data) => axios.post('/api/complaints/institutions', data);
+export const updateInstitution = (id, data) => axios.patch(`/api/complaints/institutions/${id}`, data);
 export const getOfficers = () => axios.get('/api/auth/officers');
 
 export const getInstitutionProfile = (id) => axios.get(`/api/complaints/institutions/${id}/profile`);

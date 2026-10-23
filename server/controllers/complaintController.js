@@ -359,6 +359,21 @@ const markNotificationsRead = async (req, res) => {
   }
 };
 
+const updateInstitution = async (req, res) => {
+  const { id } = req.params;
+  const { name, address, region, state, type } = req.body;
+  try {
+    const result = await pool.query(
+      'UPDATE institutions SET name=$1, address=$2, region=$3, state=$4, type=$5 WHERE id=$6 RETURNING *',
+      [name, address, region, state, type, id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ message: 'Institution not found.' });
+    res.json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ message: 'Server error.' });
+  }
+};
+
 const getInstitutions = async (req, res) => {
   const { search } = req.query;
   try {
@@ -433,5 +448,5 @@ const getInstitutionProfile = async (req, res) => {
 module.exports = {
   createComplaint, getComplaints, getComplaintById, updateComplaintStatus,
   addRemark, resolveOverlap, getOverlapAlerts, getNotifications,
-  markNotificationsRead, getInstitutions, createInstitution, getInstitutionProfile
+  markNotificationsRead, getInstitutions, createInstitution, updateInstitution, getInstitutionProfile
 };

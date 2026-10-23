@@ -22,7 +22,7 @@ export default function Navbar() {
   }, [user, location.pathname]);
 
   const navLinks = user?.role === 'admin'
-    ? [...baseLinks, { to: '/admin/users', label: 'Users' }]
+    ? [...baseLinks, { to: '/admin/institutions', label: 'Institutions' }, { to: '/admin/users', label: 'Users' }]
     : baseLinks;
 
   const unread = notifs.filter(n => !n.is_read).length;
