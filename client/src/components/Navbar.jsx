@@ -83,8 +83,16 @@ export default function Navbar() {
                 {notifs.length === 0
                   ? <div className="p-4 text-sm text-gray-400 text-center">No notifications</div>
                   : notifs.map(n => (
-                    <div key={n.id} className={`p-3 border-b text-sm ${n.is_read ? '' : n.type === 'escalation' ? 'bg-orange-50' : 'bg-indigo-50'}`}>
-                      <p className={`${n.type === 'overlap' ? 'text-red-600 font-medium' : n.type === 'escalation' ? 'text-orange-600 font-medium' : 'text-gray-700'}`}>{n.message}</p>
+                    <div key={n.id} className={`p-3 border-b text-sm ${
+                      n.is_read ? '' :
+                      n.type === 'escalation' ? 'bg-orange-50' :
+                      n.type === 'sla_reminder' ? 'bg-yellow-50' :
+                      'bg-indigo-50'}`}>
+                      <p className={`${
+                        n.type === 'overlap' ? 'text-red-600 font-medium' :
+                        n.type === 'escalation' ? 'text-orange-600 font-medium' :
+                        n.type === 'sla_reminder' ? 'text-yellow-700 font-medium' :
+                        'text-gray-700'}`}>{n.message}</p>
                       <p className="text-xs text-gray-400 mt-0.5">{new Date(n.created_at).toLocaleString()}</p>
                     </div>
                   ))}
