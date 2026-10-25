@@ -8,19 +8,24 @@ An integrated dashboard for monitoring and tracking institution-related complain
 
 ### Core
 - Centralized complaint registration and tracking across all AICTE Bureaus (RB, PGRC, etc.)
-- Full status workflow — Pending → Under Process → Transferred → Escalated → Disposed
-- Institution Profile page — consolidated complaint history per institution with stats
+- Full status workflow — Pending → Under Process → Transferred → Escalated → Disposed → Reopen (admin)
+- Institution Profile page — consolidated complaint history per institution with stats and SLA filter
 - Complete action timeline — every status change, remark, transfer, and escalation logged with timestamps
 - Search and filters — by institution name, AICTE ID, case ID, bureau, region, category, status, date range
-- Role-based access control — 6 roles with scoped data visibility
+- Role-based access control — 6 roles with scoped data visibility; dashboard stats scoped per role
 
 ### AI-Assisted Overlap Detection
-- **Two-pass detection**: exact institution match + fuzzy name similarity using `pg_trgm` (catches variant spellings like "ABC Engineering College" vs "ABC Engg. College")
-- Overlap alerts shown with **AI-Detected** (purple) or **Exact Match** (blue) badges
+- **Three-pass detection:**
+  - **Pass 1 (Cross-bureau):** Same institution handled by different bureaus → `Exact Match` badge (blue)
+  - **Pass 1b (Same-bureau):** Multiple complaints for same institution in same bureau → `Possible Duplicate` badge (yellow)
+  - **Pass 2 (Fuzzy):** Similar institution names using `pg_trgm` similarity > 0.5 → `AI-Detected` badge (purple)
+- Overlap alerts shown on dashboard, case list, case detail, and dedicated Overlap Alerts page
 - Notifications sent to all involved officers and admins on overlap detection
+- Resolve overlaps with a coordination note — resolution stored with full audit trail
 
 ### Dashboard & Monitoring
-- Real-time dashboard — bureau workload, status distribution, SLA breaches, recent activity
+- Role-scoped dashboard — each officer sees only their bureau/region's stats and workload
+- Bureau workload bar chart, status distribution pie chart
 - SLA breached cases panel with days-overdue count
 - Pending case reminders — cases pending 15+ days flagged on dashboard
 - Scheduled daily SLA reminders — cron job at 8 AM pushes bell notifications for cases due within 3 days
@@ -29,6 +34,7 @@ An integrated dashboard for monitoring and tracking institution-related complain
 - Bureau-wise, Region-wise, Institution-wise, Ageing Analysis, and Overlap reports
 - **Period filters** (All Time / Monthly / Quarterly / Yearly) on all report types
 - **PDF and CSV export** for every report tab
+- Disposal rate calculated per bureau and region
 
 ### Notifications
 - In-app bell notifications for: case assignments, overlap alerts, escalations, SLA reminders
@@ -74,7 +80,7 @@ complaint-dashboard/
     ├── middleware/            # JWT verify + requireRole
     ├── jobs/                  # slaReminder.js (daily cron job)
     ├── migrations/            # 001_ai_overlap.sql, 002_add_is_active.sql
-    ├── uploads/               # File attachments (served statically)
+    ├── uploads/               # File attachments (auto-created on startup)
     ├── schema.sql
     └── seed.js
 ```
@@ -85,7 +91,7 @@ complaint-dashboard/
 
 ### Prerequisites
 - Node.js v18+
-- PostgreSQL 13+ (pg_trgm is a bundled extension — no separate install needed)
+- PostgreSQL 13+ (`pg_trgm` is a bundled extension — no separate install needed)
 
 ### 1. Database Setup
 
@@ -128,6 +134,8 @@ Complaint Dashboard server running on port 5002
 [SLA Reminder] Daily 8 AM reminder job scheduled.
 ```
 
+> The `uploads/` directory is created automatically on first startup if it does not exist.
+
 ### 3. Frontend Setup
 
 ```bash
@@ -145,7 +153,7 @@ cd server
 node seed.js
 ```
 
-This creates 5 institutions, 10 complaints across bureaus, 2 overlap flags, and 5 user accounts.
+This creates 6 institutions, complaints across bureaus, overlap flags, and 5 user accounts.
 
 ---
 
@@ -165,26 +173,43 @@ psql -U <your_postgres_username> -d complaint_dashboard -f server/migrations/002
 
 ---
 
-## User Roles & Login
+## User Roles & Login Credentials
 
 | Role | Access |
 |------|--------|
-| `admin` | Full access — all cases, all bureaus, user & institution management |
-| `rb_officer` | RB bureau cases only |
-| `pgrc_officer` | PGRC bureau cases only |
+| `admin` | Full access — all cases, all bureaus, user & institution management, reopen disposed cases |
+| `rb_officer` | RB bureau cases and dashboard only |
+| `pgrc_officer` | PGRC bureau cases and dashboard only |
 | `bureau_officer` | Their assigned bureau only |
 | `regional_officer` | Their region only |
-| `senior_management` | Read-only — all cases and reports |
+| `senior_management` | Read-only — all cases and reports, no create/edit/update |
 
-**After seeding, login credentials:**
+### Demo Login Credentials (after running seed.js)
 
-| User | Email | Password |
+| Role | Email | Password |
 |------|-------|----------|
-| Admin | admin@aicte.in | admin123 |
-| RB Officer | rb.officer@aicte.in | password123 |
-| PGRC Officer | pgrc.officer@aicte.in | password123 |
-| Bureau Officer | bureau.officer@aicte.in | password123 |
-| Senior Management | senior@aicte.in | password123 |
+| **Admin** | `admin@aicte.in` | `admin123` |
+| RB Officer | `rb.officer@aicte.in` | `password123` |
+| PGRC Officer | `pgrc.officer@aicte.in` | `password123` |
+| Bureau Officer | `bureau.officer@aicte.in` | `password123` |
+| Senior Management | `senior@aicte.in` | `password123` |
+
+> Use **Admin** to demonstrate the full feature set. Use **RB Officer** or **Senior Management** to demonstrate role-based scoping.
+
+---
+
+## Demo Script
+
+1. **Login as Admin** → dashboard shows 7 stat cards (total, pending, under process, transferred, escalated, disposed, SLA breached)
+2. **Register a case** for "ABC Engineering College" → assign to PGRC
+3. **Register another case** for the same institution → assign to RB → overlap alert banner appears on dashboard automatically
+4. **Open Overlap Alerts** → see cross-bureau alert → click "Mark Resolved" → enter coordination note
+5. **Open a case** → Actions tab → update status → escalate → check notification bell for escalation alert
+6. **Check Activity Timeline** on the case → shows full chronological history of every action
+7. **Open Institution Profile** → click any stat card to filter cases by status or SLA breach
+8. **Open Reports** → Bureau-wise tab → export CSV or PDF
+9. **Login as RB Officer** → dashboard shows only RB cases and stats (role scoping)
+10. **Login as Senior Management** → no create/edit buttons visible anywhere (read-only)
 
 ---
 
