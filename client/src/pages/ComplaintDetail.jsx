@@ -76,6 +76,7 @@ export default function ComplaintDetail() {
     under_process: ['transferred', 'escalated', 'disposed'],
     transferred: ['under_process', 'escalated', 'disposed'],
     escalated: ['under_process', 'disposed'],
+    disposed: user?.role === 'admin' ? ['pending'] : [],
   };
 
   return (
@@ -91,7 +92,11 @@ export default function ComplaintDetail() {
 
         {overlaps.length > 0 && (
           <div className="bg-orange-50 border border-orange-300 rounded-xl p-4 mb-5">
-            <p className="font-semibold text-orange-700 mb-2">⚠ Potential Overlapping Cases – Coordination Required</p>
+            <p className="font-semibold text-orange-700 mb-2">⚠ Potential Overlapping Cases – Coordination Required
+            {overlaps.some(o => o.match_type === 'same_bureau') && (
+              <span className="ml-2 text-xs bg-yellow-100 text-yellow-700 font-medium px-2 py-0.5 rounded-full">Includes possible duplicates</span>
+            )}
+          </p>
             {overlaps.map(o => (
               <div key={o.id} className="bg-white rounded-lg p-3 mb-2 text-sm flex items-center justify-between">
                 <div>
@@ -113,11 +118,11 @@ export default function ComplaintDetail() {
         )}
 
         <div className="flex gap-2 mb-5 border-b">
-          {['details', 'history', 'actions'].map(t => (
+          {['details', 'history', ...(!isReadOnly ? ['actions'] : [])].map(t => (
             <button key={t} onClick={() => setActiveTab(t)}
               className={`pb-2 px-1 text-sm font-medium border-b-2 -mb-px transition capitalize
                 ${activeTab === t ? 'border-indigo-700 text-indigo-700' : 'border-transparent text-gray-400 hover:text-gray-600'}`}>
-              {t === 'history' ? 'Activity Timeline' : t === 'actions' && isReadOnly ? '' : t.charAt(0).toUpperCase() + t.slice(1)}
+              {t === 'history' ? 'Activity Timeline' : t.charAt(0).toUpperCase() + t.slice(1)}
             </button>
           ))}
         </div>
@@ -200,7 +205,13 @@ export default function ComplaintDetail() {
           </div>
         )}
 
-        {activeTab === 'actions' && !isReadOnly && c.status !== 'disposed' && (
+        {activeTab === 'actions' && !isReadOnly && c.status === 'disposed' && user?.role !== 'admin' && (
+          <div className="bg-gray-50 border border-gray-200 rounded-xl p-8 text-center">
+            <p className="text-gray-500 font-medium">This case has been disposed.</p>
+            <p className="text-gray-400 text-sm mt-1">No further actions can be recorded on a disposed case.</p>
+          </div>
+        )}
+        {activeTab === 'actions' && !isReadOnly && (c.status !== 'disposed' || user?.role === 'admin') && (
           <div className="space-y-5">
             <div className="bg-white rounded-xl border shadow-sm p-6">
               <p className="text-sm font-semibold text-gray-700 mb-4">Update Case Status</p>

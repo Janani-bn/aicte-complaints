@@ -73,7 +73,12 @@ export default function ComplaintsList() {
                 className="flex-1 bg-indigo-600 text-white py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700 transition">
                 Search
               </button>
-              <button onClick={() => setFilters({ search: '', status: '', bureau: '', region: '', category: '', date_from: '', date_to: '' })}
+              <button onClick={() => {
+                const cleared = { search: '', status: '', bureau: '', region: '', category: '', date_from: '', date_to: '' };
+                setFilters(cleared);
+                setLoading(true);
+                getComplaints(cleared).then(r => setComplaints(r.data)).finally(() => setLoading(false));
+              }}
                 className="flex-1 border border-gray-300 text-gray-600 py-2 rounded-lg text-sm hover:bg-gray-50 transition">
                 Clear
               </button>

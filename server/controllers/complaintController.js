@@ -52,6 +52,16 @@ const detectOverlap = async (complaintId, institutionId, bureau, client) => {
     await createOverlapFlag(complaintId, other.id, institutionId, 'exact', client);
   }
 
+  // Pass 1b: Same institution, same bureau — flag as potential duplicate (match_type='same_bureau')
+  const sameBureauOthers = await client.query(
+    `SELECT id FROM complaints
+     WHERE institution_id = $1 AND id != $2 AND assigned_bureau = $3 AND status NOT IN ('disposed')`,
+    [institutionId, complaintId, bureau]
+  );
+  for (const other of sameBureauOthers.rows) {
+    await createOverlapFlag(complaintId, other.id, institutionId, 'same_bureau', client);
+  }
+
   // Pass 2: Fuzzy institution name match — catches variant spellings / near-duplicate institution records
   // Requires pg_trgm extension (migration 001_ai_overlap.sql)
   // SAVEPOINT prevents a failed similarity() from aborting the outer transaction

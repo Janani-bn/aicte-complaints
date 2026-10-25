@@ -69,62 +69,78 @@ const resetUserPassword = async (req, res) => {
   }
 };
 
+const buildScope = (role, bureau_cell, region) => {
+  if (role === 'rb_officer') return { cond: "c.assigned_bureau = 'RB'", params: [] };
+  if (role === 'pgrc_officer') return { cond: "c.assigned_bureau = 'PGRC'", params: [] };
+  if (role === 'bureau_officer' && bureau_cell) return { cond: 'c.assigned_bureau = $1', params: [bureau_cell] };
+  if (role === 'regional_officer' && region) return { cond: 'i.region = $1', params: [region] };
+  return { cond: null, params: [] };
+};
+
 const getDashboardStats = async (req, res) => {
   try {
+    const { role, bureau_cell, region } = req.user;
+    const scope = buildScope(role, bureau_cell, region);
+    const w = scope.cond ? `WHERE ${scope.cond}` : '';
+    const p = scope.params;
+
     const stats = await pool.query(`
       SELECT
         COUNT(*) AS total,
-        COUNT(*) FILTER (WHERE status = 'pending') AS pending,
-        COUNT(*) FILTER (WHERE status = 'under_process') AS under_process,
-        COUNT(*) FILTER (WHERE status = 'transferred') AS transferred,
-        COUNT(*) FILTER (WHERE status = 'escalated') AS escalated,
-        COUNT(*) FILTER (WHERE status = 'disposed') AS disposed,
-        COUNT(*) FILTER (WHERE expected_disposal_date < NOW() AND status NOT IN ('disposed')) AS sla_breached
-      FROM complaints
-    `);
+        COUNT(*) FILTER (WHERE c.status = 'pending') AS pending,
+        COUNT(*) FILTER (WHERE c.status = 'under_process') AS under_process,
+        COUNT(*) FILTER (WHERE c.status = 'transferred') AS transferred,
+        COUNT(*) FILTER (WHERE c.status = 'escalated') AS escalated,
+        COUNT(*) FILTER (WHERE c.status = 'disposed') AS disposed,
+        COUNT(*) FILTER (WHERE c.expected_disposal_date < NOW() AND c.status NOT IN ('disposed')) AS sla_breached
+      FROM complaints c JOIN institutions i ON c.institution_id = i.id
+      ${w}
+    `, p);
 
     const byBureau = await pool.query(`
-      SELECT assigned_bureau, COUNT(*) as total,
-             COUNT(*) FILTER (WHERE status != 'disposed') as active
-      FROM complaints GROUP BY assigned_bureau ORDER BY total DESC
-    `);
+      SELECT c.assigned_bureau, COUNT(*) as total,
+             COUNT(*) FILTER (WHERE c.status != 'disposed') as active
+      FROM complaints c JOIN institutions i ON c.institution_id = i.id
+      ${w}
+      GROUP BY c.assigned_bureau ORDER BY total DESC
+    `, p);
 
     const byRegion = await pool.query(`
       SELECT i.region, COUNT(*) as total,
              COUNT(*) FILTER (WHERE c.status != 'disposed') as active
       FROM complaints c JOIN institutions i ON c.institution_id = i.id
+      ${w}
       GROUP BY i.region ORDER BY total DESC
-    `);
+    `, p);
 
     const overlapCount = await pool.query(
       'SELECT COUNT(*) as count FROM overlap_flags WHERE is_resolved = FALSE'
     );
 
     const recentActivity = await pool.query(`
-      SELECT c.case_id, c.status, c.updated_at, c.assigned_bureau, i.name as institution_name
+      SELECT c.case_id, c.id, c.status, c.updated_at, c.assigned_bureau, i.name as institution_name
       FROM complaints c JOIN institutions i ON c.institution_id = i.id
+      ${w}
       ORDER BY c.updated_at DESC LIMIT 8
-    `);
+    `, p);
 
     const slaBreaching = await pool.query(`
-      SELECT c.case_id, c.status, c.expected_disposal_date, c.assigned_bureau, i.name as institution_name,
+      SELECT c.case_id, c.id, c.status, c.expected_disposal_date, c.assigned_bureau, i.name as institution_name,
              NOW()::date - c.expected_disposal_date::date as days_overdue
       FROM complaints c JOIN institutions i ON c.institution_id = i.id
-      WHERE c.expected_disposal_date < NOW() AND c.status NOT IN ('disposed')
+      ${scope.cond ? `WHERE ${scope.cond} AND` : 'WHERE'} c.expected_disposal_date < NOW() AND c.status NOT IN ('disposed')
       ORDER BY c.expected_disposal_date ASC LIMIT 10
-    `);
+    `, p);
 
     const pendingReminders = await pool.query(`
       SELECT c.id, c.case_id, c.status, c.date_of_receipt, c.assigned_bureau, c.priority,
              i.name as institution_name,
              NOW()::date - c.date_of_receipt::date as days_pending
-      FROM complaints c
-      JOIN institutions i ON c.institution_id = i.id
-      WHERE c.status IN ('pending', 'under_process')
+      FROM complaints c JOIN institutions i ON c.institution_id = i.id
+      ${scope.cond ? `WHERE ${scope.cond} AND` : 'WHERE'} c.status IN ('pending', 'under_process')
         AND NOW()::date - c.date_of_receipt::date >= 15
-      ORDER BY days_pending DESC
-      LIMIT 10
-    `);
+      ORDER BY days_pending DESC LIMIT 10
+    `, p);
 
     res.json({
       stats: stats.rows[0],

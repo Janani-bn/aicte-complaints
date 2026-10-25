@@ -63,7 +63,9 @@ export default function OverlapAlerts() {
                         : <span className="text-xs bg-green-100 text-green-700 font-semibold px-2 py-0.5 rounded-full">✓ Resolved</span>}
                       {a.match_type === 'fuzzy'
                         ? <span className="text-xs bg-purple-100 text-purple-700 font-semibold px-2 py-0.5 rounded-full">🤖 AI-Detected</span>
-                        : <span className="text-xs bg-blue-100 text-blue-700 font-semibold px-2 py-0.5 rounded-full">Exact Match</span>}
+                        : a.match_type === 'same_bureau'
+                        ? <span className="text-xs bg-yellow-100 text-yellow-700 font-semibold px-2 py-0.5 rounded-full">⚑ Possible Duplicate</span>
+                        : <span className="text-xs bg-blue-100 text-blue-700 font-semibold px-2 py-0.5 rounded-full">Cross-Bureau</span>}
                       <span className="text-sm font-bold text-gray-800">{a.institution_name}</span>
                       <span className="text-xs text-gray-400">{a.aicte_id}</span>
                     </div>

@@ -18,7 +18,11 @@ export default function InstitutionProfile() {
 
   const { institution: inst, stats, complaints, active_overlaps } = data;
 
-  const filtered = filter ? complaints.filter(c => c.status === filter) : complaints;
+  const filtered = filter === 'sla_breached'
+    ? complaints.filter(c => c.sla_breached)
+    : filter
+    ? complaints.filter(c => c.status === filter)
+    : complaints;
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -72,7 +76,7 @@ export default function InstitutionProfile() {
             <div key={s.label} className={`bg-white rounded-xl border shadow-sm p-3 text-center cursor-pointer hover:bg-indigo-50 transition
               ${filter === s.label.toLowerCase().replace(' ', '_') ? 'ring-2 ring-indigo-400' : ''}`}
               onClick={() => {
-                const key = s.label === 'Total' ? '' : s.label.toLowerCase().replace(' ', '_');
+                const key = s.label === 'Total' ? '' : s.label.toLowerCase().replace(/ /g, '_');
                 setFilter(key === filter ? '' : key);
               }}>
               <p className="text-xs text-gray-400 mb-1">{s.label}</p>
