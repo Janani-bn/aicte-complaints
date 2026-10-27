@@ -2,6 +2,12 @@ import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { getInstitutionProfile } from '../api';
 import StatusBadge from '../components/StatusBadge';
+import { PageHeader, Card, CardBody, StatCard, Badge, EmptyState } from '../components/ui';
+import { SkeletonStatCards, SkeletonCard } from '../components/ui/LoadingSkeleton';
+import {
+  FileText, Clock, Loader, ArrowRightLeft, AlertTriangle,
+  CheckCircle, ShieldAlert, Building2, MapPin,
+} from 'lucide-react';
 
 export default function InstitutionProfile() {
   const { id } = useParams();
@@ -10,133 +16,166 @@ export default function InstitutionProfile() {
   const [filter, setFilter] = useState('');
 
   useEffect(() => {
-    getInstitutionProfile(id).then(r => setData(r.data)).finally(() => setLoading(false));
+    getInstitutionProfile(id).then((r) => setData(r.data)).finally(() => setLoading(false));
   }, [id]);
 
-  if (loading) return <div className="flex justify-center items-center h-96 text-gray-400">Loading...</div>;
-  if (!data) return <div className="text-center py-12 text-gray-500">Institution not found.</div>;
+  if (loading) {
+    return (
+      <div className="max-w-5xl mx-auto space-y-5 animate-fade-in">
+        <SkeletonCard />
+        <SkeletonStatCards count={4} />
+        <SkeletonCard />
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="max-w-5xl mx-auto text-center py-16">
+        <p className="text-slate-500 font-medium">Institution not found.</p>
+      </div>
+    );
+  }
 
   const { institution: inst, stats, complaints, active_overlaps } = data;
 
   const filtered = filter === 'sla_breached'
-    ? complaints.filter(c => c.sla_breached)
+    ? complaints.filter((c) => c.sla_breached)
     : filter
-    ? complaints.filter(c => c.status === filter)
+    ? complaints.filter((c) => c.status === filter)
     : complaints;
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-5xl mx-auto p-6">
-        <div className="flex items-center gap-3 mb-5">
-          <Link to="/complaints" className="text-indigo-600 hover:underline text-sm">← Cases</Link>
-          <h1 className="text-xl font-bold text-gray-900">{inst.name}</h1>
-        </div>
+  const statCards = [
+    { label: 'Total', value: stats.total, icon: FileText, color: 'brand', key: '' },
+    { label: 'Pending', value: stats.pending, icon: Clock, color: 'amber', key: 'pending' },
+    { label: 'Under Process', value: stats.under_process, icon: Loader, color: 'blue', key: 'under_process' },
+    { label: 'Transferred', value: stats.transferred, icon: ArrowRightLeft, color: 'purple', key: 'transferred' },
+    { label: 'Escalated', value: stats.escalated, icon: AlertTriangle, color: 'red', key: 'escalated' },
+    { label: 'Disposed', value: stats.disposed, icon: CheckCircle, color: 'green', key: 'disposed' },
+    { label: 'SLA Breached', value: stats.sla_breached, icon: ShieldAlert, color: 'red', key: 'sla_breached' },
+  ];
 
-        {/* Institution Details Card */}
-        <div className="bg-white rounded-xl border shadow-sm p-6 mb-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs text-gray-400 mb-1">Institution Profile</p>
-              <h2 className="text-lg font-bold text-gray-800">{inst.name}</h2>
-            </div>
-            {active_overlaps > 0 && (
-              <Link to="/overlaps"
-                className="text-xs bg-orange-100 text-orange-700 font-semibold px-3 py-1.5 rounded-full hover:bg-orange-200 transition">
-                ⚠ {active_overlaps} Active Overlap{active_overlaps > 1 ? 's' : ''}
-              </Link>
-            )}
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4 text-sm">
+  return (
+    <div className="max-w-5xl mx-auto animate-fade-in">
+      <PageHeader
+        title={inst.name}
+        breadcrumbs={[
+          { label: 'Institutions', to: '/admin/institutions' },
+          { label: inst.name },
+        ]}
+        actions={
+          active_overlaps > 0 ? (
+            <Link to="/overlaps">
+              <Badge color="orange">
+                {active_overlaps} Active Overlap{active_overlaps > 1 ? 's' : ''}
+              </Badge>
+            </Link>
+          ) : null
+        }
+      />
+
+      <Card className="mb-5">
+        <CardBody>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-5 text-sm">
             {[
-              ['AICTE Permanent ID', inst.aicte_id],
-              ['Region', inst.region || 'N/A'],
-              ['State', inst.state || 'N/A'],
-              ['Type', inst.type || 'N/A'],
-              ['Address', inst.address || 'N/A'],
-            ].map(([label, val]) => (
-              <div key={label}>
-                <p className="text-xs text-gray-400">{label}</p>
-                <p className="font-medium text-gray-800">{val}</p>
+              ['AICTE Permanent ID', inst.aicte_id, Building2],
+              ['Region', inst.region || 'N/A', MapPin],
+              ['State', inst.state || 'N/A', MapPin],
+              ['Type', inst.type || 'N/A', Building2],
+            ].map(([label, val, Icon]) => (
+              <div key={label} className="flex items-start gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center flex-shrink-0">
+                  <Icon size={14} className="text-slate-500" />
+                </div>
+                <div>
+                  <p className="text-xs text-slate-400 font-medium">{label}</p>
+                  <p className="font-medium text-slate-800 mt-0.5">{val}</p>
+                </div>
               </div>
             ))}
           </div>
-        </div>
-
-        {/* Stats Row */}
-        <div className="grid grid-cols-3 md:grid-cols-7 gap-3 mb-5">
-          {[
-            { label: 'Total', value: stats.total, color: 'text-gray-800' },
-            { label: 'Pending', value: stats.pending, color: 'text-yellow-600' },
-            { label: 'Under Process', value: stats.under_process, color: 'text-blue-600' },
-            { label: 'Transferred', value: stats.transferred, color: 'text-purple-600' },
-            { label: 'Escalated', value: stats.escalated, color: 'text-red-600' },
-            { label: 'Disposed', value: stats.disposed, color: 'text-green-600' },
-            { label: 'SLA Breached', value: stats.sla_breached, color: 'text-red-700 font-bold' },
-          ].map(s => (
-            <div key={s.label} className={`bg-white rounded-xl border shadow-sm p-3 text-center cursor-pointer hover:bg-indigo-50 transition
-              ${filter === s.label.toLowerCase().replace(' ', '_') ? 'ring-2 ring-indigo-400' : ''}`}
-              onClick={() => {
-                const key = s.label === 'Total' ? '' : s.label.toLowerCase().replace(/ /g, '_');
-                setFilter(key === filter ? '' : key);
-              }}>
-              <p className="text-xs text-gray-400 mb-1">{s.label}</p>
-              <p className={`text-xl font-bold ${s.color}`}>{s.value || 0}</p>
-            </div>
-          ))}
-        </div>
-
-        {/* Complaint History */}
-        <div className="bg-white rounded-xl border shadow-sm">
-          <div className="p-4 border-b flex items-center justify-between">
-            <p className="font-semibold text-gray-700 text-sm">
-              Consolidated Complaint History
-              {filter && <span className="ml-2 text-indigo-600 text-xs">— filtered by {filter}</span>}
-            </p>
-            {filter && (
-              <button onClick={() => setFilter('')}
-                className="text-xs text-gray-400 hover:text-gray-600 transition">Clear filter</button>
-            )}
-          </div>
-          {filtered.length === 0 ? (
-            <div className="text-center text-gray-400 py-12">No cases found.</div>
-          ) : (
-            <div className="divide-y">
-              {filtered.map(c => (
-                <Link to={`/complaints/${c.id}`} key={c.id}
-                  className={`block p-4 hover:bg-gray-50 transition
-                    ${c.sla_breached ? 'border-l-4 border-l-red-400' : ''}`}>
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-medium text-gray-800 text-sm">{c.case_id}</span>
-                        <span className="text-xs text-gray-400">{c.category}</span>
-                        {c.sla_breached && (
-                          <span className="text-xs bg-red-100 text-red-600 font-semibold px-2 py-0.5 rounded-full">SLA Breached</span>
-                        )}
-                      </div>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        Bureau: <strong>{c.assigned_bureau}</strong>
-                        {c.officer_name && <> &nbsp;|&nbsp; Officer: {c.officer_name}</>}
-                        &nbsp;|&nbsp; Received: {new Date(c.date_of_receipt).toLocaleDateString()}
-                      </p>
-                      {c.last_action && <p className="text-xs text-gray-400 mt-0.5">Last: {c.last_action}</p>}
-                      {c.next_action && <p className="text-xs text-indigo-500 mt-0.5">Next: {c.next_action}</p>}
-                    </div>
-                    <div className="text-right shrink-0">
-                      <StatusBadge status={c.status} />
-                      {c.expected_disposal_date && (
-                        <p className={`text-xs mt-1 ${c.sla_breached ? 'text-red-500' : 'text-gray-400'}`}>
-                          Due: {new Date(c.expected_disposal_date).toLocaleDateString()}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </Link>
-              ))}
+          {inst.address && (
+            <div className="mt-4 pt-4 border-t border-slate-100 text-sm">
+              <p className="text-xs text-slate-400 font-medium mb-1">Address</p>
+              <p className="text-slate-700">{inst.address}</p>
             </div>
           )}
-        </div>
+        </CardBody>
+      </Card>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 mb-5">
+        {statCards.map((s) => (
+          <StatCard
+            key={s.label}
+            icon={s.icon}
+            label={s.label}
+            value={s.value || 0}
+            color={s.color}
+            active={filter === s.key}
+            onClick={() => setFilter(filter === s.key ? '' : s.key)}
+          />
+        ))}
       </div>
+
+      <Card>
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <p className="text-sm font-semibold text-slate-800">
+            Complaint History
+            {filter && (
+              <span className="ml-2 text-brand-600 text-xs font-normal">
+                — filtered by {filter.replace('_', ' ')}
+              </span>
+            )}
+          </p>
+          {filter && (
+            <button
+              onClick={() => setFilter('')}
+              className="text-xs text-slate-400 hover:text-slate-600 transition-colors"
+            >
+              Clear filter
+            </button>
+          )}
+        </div>
+        {filtered.length === 0 ? (
+          <EmptyState title="No cases found" icon={FileText} />
+        ) : (
+          <div className="divide-y divide-slate-50">
+            {filtered.map((c) => (
+              <Link
+                to={`/complaints/${c.id}`}
+                key={c.id}
+                className={`block px-5 py-3.5 hover:bg-slate-50 transition-colors ${
+                  c.sla_breached ? 'border-l-4 border-l-red-400' : ''
+                }`}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-medium text-slate-800">{c.case_id}</span>
+                      <span className="text-xs text-slate-400">{c.category}</span>
+                      {c.sla_breached && <Badge color="red">SLA Breached</Badge>}
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {c.assigned_bureau}
+                      {c.officer_name && <> · {c.officer_name}</>}
+                      {' · '}
+                      {new Date(c.date_of_receipt).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0 space-y-1">
+                    <StatusBadge status={c.status} />
+                    {c.expected_disposal_date && (
+                      <p className={`text-xs ${c.sla_breached ? 'text-red-500 font-medium' : 'text-slate-400'}`}>
+                        Due: {new Date(c.expected_disposal_date).toLocaleDateString()}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </Card>
     </div>
   );
 }

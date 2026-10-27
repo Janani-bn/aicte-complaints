@@ -1,10 +1,13 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { getInstitutions, createInstitution, updateInstitution } from '../api';
+import { REGIONS } from '../constants';
+import { PageHeader, Card, Button, Modal, Input, Select, Textarea, DataTable, Badge } from '../components/ui';
+import { SkeletonTable } from '../components/ui/LoadingSkeleton';
+import toast from 'react-hot-toast';
+import { Plus, Pencil, Search, Building2 } from 'lucide-react';
 
-const REGIONS = ['North', 'South', 'East', 'West', 'Central', 'North-East'];
 const TYPES = ['Engineering', 'Management', 'Architecture', 'Pharmacy', 'Hotel Management', 'Applied Arts', 'MCA', 'MBA', 'Polytechnic', 'Other'];
-
 const emptyForm = { aicte_id: '', name: '', address: '', region: '', state: '', type: '' };
 
 export default function InstitutionManagement() {
@@ -14,8 +17,6 @@ export default function InstitutionManagement() {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyForm);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [saving, setSaving] = useState(false);
 
   const load = async (q = '') => {
@@ -24,7 +25,7 @@ export default function InstitutionManagement() {
       const res = await getInstitutions(q ? { search: q } : {});
       setInstitutions(res.data);
     } catch {
-      setError('Failed to load institutions.');
+      toast.error('Failed to load institutions.');
     } finally {
       setLoading(false);
     }
@@ -40,177 +41,169 @@ export default function InstitutionManagement() {
   const openAdd = () => {
     setForm(emptyForm);
     setEditingId(null);
-    setError(''); setSuccess('');
     setShowForm(true);
   };
 
   const openEdit = (inst) => {
-    setForm({ aicte_id: inst.aicte_id, name: inst.name, address: inst.address || '', region: inst.region || '', state: inst.state || '', type: inst.type || '' });
+    setForm({
+      aicte_id: inst.aicte_id, name: inst.name, address: inst.address || '',
+      region: inst.region || '', state: inst.state || '', type: inst.type || '',
+    });
     setEditingId(inst.id);
-    setError(''); setSuccess('');
     setShowForm(true);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError(''); setSaving(true);
+    setSaving(true);
     try {
       if (editingId) {
         const { aicte_id, ...data } = form;
         await updateInstitution(editingId, data);
-        setSuccess('Institution updated successfully.');
+        toast.success('Institution updated');
       } else {
         await createInstitution(form);
-        setSuccess('Institution added successfully.');
+        toast.success('Institution added');
       }
       setShowForm(false);
       setEditingId(null);
       load(search);
     } catch (err) {
-      setError(err.response?.data?.message || 'Operation failed.');
+      toast.error(err.response?.data?.message || 'Operation failed');
     } finally {
       setSaving(false);
     }
   };
 
-  return (
-    <div className="max-w-6xl mx-auto p-6">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800">Institution Management</h1>
-          <p className="text-sm text-gray-500 mt-1">{institutions.length} institution{institutions.length !== 1 ? 's' : ''} found</p>
-        </div>
-        <button onClick={openAdd}
-          className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition text-sm font-medium">
-          + Add Institution
+  const columns = [
+    {
+      key: 'aicte_id', label: 'AICTE ID',
+      render: (r) => <span className="font-mono text-xs text-slate-500">{r.aicte_id}</span>,
+    },
+    {
+      key: 'name', label: 'Institution',
+      render: (r) => (
+        <Link to={`/institutions/${r.id}`} className="font-medium text-brand-600 hover:text-brand-700 hover:underline">
+          {r.name}
+        </Link>
+      ),
+    },
+    { key: 'region', label: 'Region', render: (r) => r.region || '—' },
+    { key: 'state', label: 'State', render: (r) => r.state || '—' },
+    {
+      key: 'type', label: 'Type',
+      render: (r) => r.type ? <Badge color="blue">{r.type}</Badge> : '—',
+    },
+    {
+      key: 'actions', label: '', sortable: false,
+      render: (r) => (
+        <button
+          onClick={(e) => { e.stopPropagation(); openEdit(r); }}
+          className="p-1.5 rounded-md text-slate-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"
+          aria-label="Edit institution"
+        >
+          <Pencil size={14} />
         </button>
-      </div>
+      ),
+    },
+  ];
 
-      {error && <div className="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{error}</div>}
-      {success && <div className="mb-4 bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm">{success}</div>}
+  return (
+    <div className="max-w-6xl mx-auto animate-fade-in">
+      <PageHeader
+        title="Institution Management"
+        subtitle={`${institutions.length} institution${institutions.length !== 1 ? 's' : ''}`}
+        actions={
+          <Button onClick={openAdd}>
+            <Plus size={16} /> Add Institution
+          </Button>
+        }
+      />
 
-      <div className="mb-4">
+      <div className="relative mb-5">
+        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
           type="text"
           placeholder="Search by institution name or AICTE ID..."
           value={search}
-          onChange={e => setSearch(e.target.value)}
-          className="w-full border border-gray-300 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+          onChange={(e) => setSearch(e.target.value)}
+          className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-btn text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/40 focus:border-brand-500 transition-colors"
         />
       </div>
 
-      {showForm && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg p-6 m-4 max-h-[90vh] overflow-y-auto">
-            <h2 className="text-lg font-bold text-gray-800 mb-4">
-              {editingId ? 'Edit Institution' : 'Add New Institution'}
-            </h2>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">AICTE Permanent ID</label>
-                <input type="text" required disabled={!!editingId} value={form.aicte_id}
-                  onChange={e => setForm({ ...form, aicte_id: e.target.value })}
-                  placeholder="e.g. 1-123456789"
-                  className={`w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 ${editingId ? 'bg-gray-100 cursor-not-allowed' : ''}`} />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Institution Name</label>
-                <input type="text" required value={form.name}
-                  onChange={e => setForm({ ...form, name: e.target.value })}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500" />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Region</label>
-                  <select value={form.region} onChange={e => setForm({ ...form, region: e.target.value })}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
-                    <option value="">Select region</option>
-                    {REGIONS.map(r => <option key={r} value={r}>{r}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">State</label>
-                  <input type="text" value={form.state}
-                    onChange={e => setForm({ ...form, state: e.target.value })}
-                    placeholder="e.g. Tamil Nadu"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500" />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Institution Type</label>
-                <select value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
-                  <option value="">Select type</option>
-                  {TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Address</label>
-                <textarea value={form.address} onChange={e => setForm({ ...form, address: e.target.value })}
-                  rows={2} placeholder="Full address"
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500" />
-              </div>
-              {error && <p className="text-sm text-red-600">{error}</p>}
-              <div className="flex justify-end gap-3 pt-2">
-                <button type="button" onClick={() => { setShowForm(false); setEditingId(null); }}
-                  className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 transition">Cancel</button>
-                <button type="submit" disabled={saving}
-                  className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition text-sm font-medium disabled:opacity-50">
-                  {saving ? 'Saving...' : editingId ? 'Update' : 'Add Institution'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {loading ? (
+        <SkeletonTable rows={8} cols={5} />
+      ) : (
+        <DataTable
+          columns={columns}
+          data={institutions}
+          pageSize={15}
+          emptyTitle="No institutions found"
+          emptyMessage="Try adjusting your search"
+        />
       )}
 
-      {loading ? (
-        <div className="text-center text-gray-400 py-16">Loading...</div>
-      ) : (
-        <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-gray-600">
-              <tr>
-                <th className="text-left px-4 py-3 font-medium">AICTE ID</th>
-                <th className="text-left px-4 py-3 font-medium">Institution Name</th>
-                <th className="text-left px-4 py-3 font-medium">Region</th>
-                <th className="text-left px-4 py-3 font-medium">State</th>
-                <th className="text-left px-4 py-3 font-medium">Type</th>
-                <th className="text-right px-4 py-3 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {institutions.map(inst => (
-                <tr key={inst.id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 text-gray-500 font-mono text-xs">{inst.aicte_id}</td>
-                  <td className="px-4 py-3 font-medium text-indigo-700">
-                    <Link to={`/institutions/${inst.id}`} className="hover:underline">{inst.name}</Link>
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">{inst.region || '—'}</td>
-                  <td className="px-4 py-3 text-gray-600">{inst.state || '—'}</td>
-                  <td className="px-4 py-3">
-                    {inst.type && (
-                      <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700">{inst.type}</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <button onClick={() => openEdit(inst)} title="Edit"
-                      className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                          d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                      </svg>
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {institutions.length === 0 && (
-            <div className="p-8 text-center text-gray-400">No institutions found.</div>
-          )}
-        </div>
-      )}
+      <Modal
+        open={showForm}
+        onClose={() => { setShowForm(false); setEditingId(null); }}
+        title={editingId ? 'Edit Institution' : 'Add New Institution'}
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <Input
+            label="AICTE Permanent ID"
+            required
+            disabled={!!editingId}
+            value={form.aicte_id}
+            onChange={(e) => setForm({ ...form, aicte_id: e.target.value })}
+            placeholder="e.g. 1-123456789"
+            className={editingId ? 'opacity-60' : ''}
+          />
+          <Input
+            label="Institution Name"
+            required
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+          />
+          <div className="grid grid-cols-2 gap-4">
+            <Select
+              label="Region"
+              value={form.region}
+              onChange={(e) => setForm({ ...form, region: e.target.value })}
+            >
+              <option value="">Select region</option>
+              {REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
+            </Select>
+            <Input
+              label="State"
+              value={form.state}
+              onChange={(e) => setForm({ ...form, state: e.target.value })}
+              placeholder="e.g. Tamil Nadu"
+            />
+          </div>
+          <Select
+            label="Institution Type"
+            value={form.type}
+            onChange={(e) => setForm({ ...form, type: e.target.value })}
+          >
+            <option value="">Select type</option>
+            {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+          </Select>
+          <Textarea
+            label="Address"
+            value={form.address}
+            onChange={(e) => setForm({ ...form, address: e.target.value })}
+            placeholder="Full address"
+          />
+          <div className="flex justify-end gap-3 pt-2">
+            <Button variant="secondary" type="button" onClick={() => { setShowForm(false); setEditingId(null); }}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? 'Saving...' : editingId ? 'Update' : 'Add Institution'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

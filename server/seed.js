@@ -29,11 +29,11 @@ async function seed() {
     // Institutions
     await client.query(`
       INSERT INTO institutions (aicte_id, name, address, region, state, type) VALUES
-      ('1-123456789', 'ABC Engineering College', 'Chennai, Tamil Nadu', 'South', 'Tamil Nadu', 'Engineering'),
-      ('1-987654321', 'XYZ Management Institute', 'Delhi, NCR', 'North', 'Delhi', 'Management'),
-      ('1-456789123', 'PQR Technical University', 'Mumbai, Maharashtra', 'West', 'Maharashtra', 'Engineering'),
-      ('1-321654987', 'LMN College of Technology', 'Bengaluru, Karnataka', 'South', 'Karnataka', 'Engineering'),
-      ('1-654321789', 'DEF Institute of Science', 'Kolkata, West Bengal', 'East', 'West Bengal', 'Science')
+      ('1-123456789', 'St. Joseph''s College of Engineering', 'Chennai, Tamil Nadu', 'South', 'Tamil Nadu', 'Engineering'),
+      ('1-987654321', 'Narsee Monjee Institute of Management Studies', 'Delhi, NCR', 'North', 'Delhi', 'Management'),
+      ('1-456789123', 'Veermata Jijabai Technological Institute', 'Mumbai, Maharashtra', 'West', 'Maharashtra', 'Engineering'),
+      ('1-321654987', 'RV College of Engineering', 'Bengaluru, Karnataka', 'South', 'Karnataka', 'Engineering'),
+      ('1-654321789', 'Indian Institute of Engineering Science and Technology', 'Kolkata, West Bengal', 'East', 'West Bengal', 'Science')
       ON CONFLICT (aicte_id) DO NOTHING
     `);
 

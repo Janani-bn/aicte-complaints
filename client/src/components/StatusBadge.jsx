@@ -1,12 +1,12 @@
-const config = {
-  pending:      { color: 'bg-yellow-100 text-yellow-800', label: 'Pending' },
-  under_process:{ color: 'bg-blue-100 text-blue-800',   label: 'Under Process' },
-  transferred:  { color: 'bg-purple-100 text-purple-800', label: 'Transferred' },
-  escalated:    { color: 'bg-red-100 text-red-800',     label: 'Escalated' },
-  disposed:     { color: 'bg-green-100 text-green-800', label: 'Disposed' },
-};
+import { STATUS_COLORS, STATUS_LABELS } from '../constants';
 
 export default function StatusBadge({ status }) {
-  const c = config[status] || { color: 'bg-gray-100 text-gray-700', label: status };
-  return <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${c.color}`}>{c.label}</span>;
+  const c = STATUS_COLORS[status] || { bg: 'bg-slate-100', text: 'text-slate-700', dot: 'bg-slate-400' };
+  const label = STATUS_LABELS[status] || status;
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${c.bg} ${c.text}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${c.dot}`} />
+      {label}
+    </span>
+  );
 }
