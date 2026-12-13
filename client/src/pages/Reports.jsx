@@ -2,8 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   getBureauReport, getRegionReport, getInstitutionReport, getAgeingReport,
-  getOverlapReport, getStatusReport, getMeta,
+  getOverlapReport, getStatusReport, getMeta, getTrends,
 } from '../api';
+import {
+  BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, CartesianGrid,
+} from 'recharts';
 import { STATUSES, CATEGORIES } from '../constants';
 import { downloadCSV, downloadPDF } from '../utils/exportUtils';
 import {
@@ -82,6 +85,9 @@ export default function Reports() {
   const [ageingData, setAgeingData] = useState(null);
   const [overlapData, setOverlapData] = useState([]);
   const [statusData, setStatusData] = useState({ summary: [], cases: [], totals: {} });
+  const [trendData, setTrendData] = useState(null);
+  const [trendMonths, setTrendMonths] = useState(12);
+  const [trendBureau, setTrendBureau] = useState('');
   const [statusFilters, setStatusFilters] = useState({ status: '', date_from: '', date_to: '', institution_id: '', region: '', bureau: '' });
 
   const periodParams = period !== 'all' ? { period, year, month, quarter } : {};
@@ -95,10 +101,12 @@ export default function Reports() {
     ageing: () => getAgeingReport(periodParams).then((r) => setAgeingData(r.data)),
     overlap: () => getOverlapReport().then((r) => setOverlapData(r.data)),
     status: () => getStatusReport({ ...periodParams, ...statusFilters }).then((r) => setStatusData(r.data)),
+    trends: () => getTrends({ months: trendMonths, bureau: trendBureau || undefined }).then((r) => setTrendData(r.data)),
     statusExport: () => getStatusReport({ ...periodParams, ...statusFilters, limit: 10000 }).then((r) => r.data),
-  }), [period, year, month, quarter, statusFilters]);
+  }), [period, year, month, quarter, statusFilters, trendMonths, trendBureau]);
 
-  const keys = ['status', 'bureau', 'region', 'institution', 'ageing', 'overlap'];
+  // Tab order: Status-wise, Bureau, Region, Institution, Ageing, Trends, Overlap.
+  const keys = ['status', 'bureau', 'region', 'institution', 'ageing', 'trends', 'overlap'];
   const currentKey = keys[tab];
 
   const loadTab = () => {
@@ -109,7 +117,7 @@ export default function Reports() {
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { loadTab(); }, [tab, period, year, month, quarter, statusFilters]);
+  useEffect(() => { loadTab(); }, [tab, period, year, month, quarter, statusFilters, trendMonths, trendBureau]);
 
   const sf = (k, v) => setStatusFilters((p) => ({ ...p, [k]: v }));
   const clearStatusFilters = () => setStatusFilters({ status: '', date_from: '', date_to: '', institution_id: '', region: '', bureau: '' });
@@ -294,6 +302,144 @@ export default function Reports() {
     </div>
   );
 
+  const CHART_COLORS = ['#15539e', '#a32020', '#1d6bc4', '#8a6224', '#4b3f86', '#2f7d5b', '#9a4a00', '#5b6b7c'];
+
+  const trendsContent = (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 border border-gov-line bg-white px-3 py-2 text-sm">
+          <span className="text-xs font-semibold uppercase tracking-wide text-gov-muted">Window</span>
+          {[6, 12, 24].map((m) => (
+            <button key={m} onClick={() => setTrendMonths(m)}
+              className={`rounded-sm border px-2.5 py-1 text-xs font-medium ${
+                trendMonths === m ? 'border-gov-blue bg-gov-blue text-white' : 'border-gov-line text-gov-muted hover:border-gov-blue'
+              }`}>
+              {m} months
+            </button>
+          ))}
+          <span className="ml-2 text-xs font-semibold uppercase tracking-wide text-gov-muted">Bureau</span>
+          <select value={trendBureau} onChange={(e) => setTrendBureau(e.target.value)}
+            className="rounded-btn border border-gov-line px-2 py-1 text-xs">
+            <option value="">All bureaus</option>
+            {(meta.bureaus || []).map((b) => <option key={b} value={b}>{b}</option>)}
+          </select>
+        </div>
+        <ExportMenu
+          disabled={!trendData || (trendData.series || []).length === 0}
+          onCSV={() => downloadCSV(
+            [{ header: 'Month', key: 'label' }, ...(trendData.categories || []).map((c) => ({ header: c, key: c })),
+              { header: 'Total', key: 'total' }, { header: 'Disposed', key: 'disposed' }],
+            trendData.series, 'complaint-trends.csv',
+          )}
+          onPDF={() => downloadPDF('Complaint trends',
+            [{ header: 'Month', key: 'label' }, ...(trendData.categories || []).map((c) => ({ header: c, key: c })),
+              { header: 'Total', key: 'total' }, { header: 'Disposed', key: 'disposed' }],
+            trendData.series, 'complaint-trends.pdf')}
+        />
+      </div>
+
+      {!trendData ? <p className="text-sm text-gov-muted">No trend data for this window.</p> : (
+        <>
+          <Card>
+            <CardHeader>Cases received each month by complaint type</CardHeader>
+            <CardBody>
+              <p className="mb-3 text-xs text-gov-muted">
+                {trendData.totals.received} cases received and {trendData.totals.disposed} disposed in the last
+                {' '}{trendData.window_months} months, in your scope.
+                {' '}{trendData.note}
+              </p>
+              <ResponsiveContainer width="100%" height={300}>
+                <BarChart data={trendData.series} margin={{ left: -18, right: 8, top: 4 }}>
+                  <CartesianGrid stroke="#eef1f5" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#5b6b7c' }} />
+                  <YAxis tick={{ fontSize: 10, fill: '#5b6b7c' }} allowDecimals={false} />
+                  <Tooltip contentStyle={{ borderRadius: 2, border: '1px solid #d3dae4', fontSize: 12 }} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  {trendData.categories.map((cat, i) => (
+                    <Bar key={cat} dataKey={cat} stackId="received" name={cat}
+                      fill={CHART_COLORS[i % CHART_COLORS.length]} />
+                  ))}
+                </BarChart>
+              </ResponsiveContainer>
+            </CardBody>
+          </Card>
+
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Card>
+              <CardHeader>Received against disposed</CardHeader>
+              <CardBody>
+                <ResponsiveContainer width="100%" height={240}>
+                  <BarChart data={trendData.series} margin={{ left: -18, right: 8, top: 4 }}>
+                    <CartesianGrid stroke="#eef1f5" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#5b6b7c' }} />
+                    <YAxis tick={{ fontSize: 10, fill: '#5b6b7c' }} allowDecimals={false} />
+                    <Tooltip contentStyle={{ borderRadius: 2, border: '1px solid #d3dae4', fontSize: 12 }} />
+                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                    <Bar dataKey="total" name="Received" fill="#15539e" />
+                    <Bar dataKey="disposed" name="Disposed" fill="#2f7d5b" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHeader>Recurring complaint types</CardHeader>
+              <CardBody>
+                {trendData.top_categories.length === 0 ? (
+                  <p className="text-sm text-gov-muted">No cases in this window.</p>
+                ) : (
+                  <div className="overflow-x-auto border border-gov-line">
+                    <table className="gov-table">
+                      <thead><tr><th>Complaint type</th><th>Cases</th><th>Share</th></tr></thead>
+                      <tbody>
+                        {trendData.top_categories.map((c) => (
+                          <tr key={c.category}>
+                            <td>{c.category}</td>
+                            <td>{c.total}</td>
+                            <td>{trendData.totals.received
+                              ? `${Math.round((c.total / trendData.totals.received) * 100)}%` : '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardBody>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader>Month by month</CardHeader>
+            <CardBody>
+              <div className="overflow-x-auto border border-gov-line">
+                <table className="gov-table">
+                  <thead>
+                    <tr>
+                      <th>Month</th>
+                      {trendData.categories.map((c) => <th key={c}>{c}</th>)}
+                      <th>Total</th>
+                      <th>Disposed</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {trendData.series.map((row) => (
+                      <tr key={row.month}>
+                        <td className="whitespace-nowrap font-medium">{row.label}</td>
+                        {trendData.categories.map((c) => <td key={c}>{row[c] ?? 0}</td>)}
+                        <td className="font-semibold">{row.total}</td>
+                        <td>{row.disposed}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardBody>
+          </Card>
+        </>
+      )}
+    </div>
+  );
+
   const simpleTable = (title, cols, rows, csvName, pdfName, empty) => (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -365,6 +511,10 @@ export default function Reports() {
           </Card>
         </div>
       ),
+    },
+    {
+      label: 'Trends',
+      content: trendsContent,
     },
     {
       label: 'Overlap',

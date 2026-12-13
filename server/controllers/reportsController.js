@@ -1,5 +1,6 @@
 const pool = require('../config/db');
 const { buildScope } = require('../middleware/scope');
+const { CATEGORIES } = require('../config/constants');
 
 const bureauReport = async (req, res) => {
   const { period, year, month, quarter } = req.query;
@@ -241,3 +242,99 @@ const statusReport = async (req, res) => {
 };
 
 module.exports.statusReport = statusReport;
+
+/* ------------------------------------------------------- trends by month */
+
+// GET /api/reports/trends?months=12&bureau=&region=
+// Month buckets are built here rather than in SQL: a month with no cases still
+// appears on the chart, and the query stays plain grouping over the same scope
+// rule the rest of the API uses.
+const trendReport = async (req, res) => {
+  const months = Math.min(Math.max(parseInt(req.query.months, 10) || 12, 3), 24);
+  const { bureau, region } = req.query;
+  try {
+    const scope = buildScope(req.user, 'c', 1);
+    const params = [...scope.params];
+    let idx = params.length + 1;
+    const extra = [];
+    if (bureau) { extra.push(`c.assigned_bureau = $${idx++}`); params.push(bureau); }
+    if (region) { extra.push(`i.region = $${idx++}`); params.push(region); }
+    const filterSql = extra.length ? ` AND ${extra.join(' AND ')}` : '';
+
+    const now = new Date();
+    const buckets = [];
+    for (let i = months - 1; i >= 0; i--) {
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+      buckets.push({
+        key: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`,
+        label: `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}`,
+      });
+    }
+    const from = `${buckets[0].key}-01`;
+    const fromParam = `$${idx}`;
+
+    const received = await pool.query(`
+      SELECT to_char(c.date_of_receipt, 'YYYY-MM') AS month, c.category, COUNT(*)::int AS n
+      FROM complaints c JOIN institutions i ON c.institution_id = i.id
+      WHERE ${scope.sql}${filterSql} AND c.date_of_receipt >= ${fromParam}
+      GROUP BY 1, 2
+    `, [...params, from]);
+
+    // Disposals come from the recorded status change, not from a date column
+    // that is overwritten later.
+    const disposed = await pool.query(`
+      SELECT to_char(ah.performed_at, 'YYYY-MM') AS month, COUNT(*)::int AS n
+      FROM action_history ah
+      JOIN complaints c ON ah.complaint_id = c.id
+      JOIN institutions i ON c.institution_id = i.id
+      WHERE ah.new_status = 'disposed' AND ${scope.sql}${filterSql} AND ah.performed_at >= ${fromParam}
+      GROUP BY 1
+    `, [...params, from]);
+
+    const found = new Set(received.rows.map((r) => r.category));
+    const categories = [
+      ...CATEGORIES.filter((c) => found.has(c)),
+      ...[...found].filter((c) => !CATEGORIES.includes(c)).sort(),
+    ];
+
+    const series = buckets.map((b) => {
+      const row = { month: b.key, label: b.label, total: 0, disposed: 0 };
+      for (const cat of categories) row[cat] = 0;
+      return row;
+    });
+    const byMonth = new Map(series.map((s) => [s.month, s]));
+    for (const r of received.rows) {
+      const bucket = byMonth.get(r.month);
+      if (!bucket) continue;
+      bucket[r.category] = (bucket[r.category] || 0) + r.n;
+      bucket.total += r.n;
+    }
+    for (const r of disposed.rows) {
+      const bucket = byMonth.get(r.month);
+      if (bucket) bucket.disposed += r.n;
+    }
+
+    const topCategories = categories
+      .map((category) => ({ category, total: series.reduce((a, s) => a + (s[category] || 0), 0) }))
+      .sort((a, b) => b.total - a.total || a.category.localeCompare(b.category));
+
+    res.json({
+      window_months: months,
+      months: buckets.map((b) => b.key),
+      categories,
+      series,
+      top_categories: topCategories,
+      totals: {
+        received: series.reduce((a, s) => a + s.total, 0),
+        disposed: series.reduce((a, s) => a + s.disposed, 0),
+      },
+      filters: { bureau: bureau || null, region: region || null },
+      note: 'Counts follow your bureau or region scope. A month with no cases still appears.',
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error.' });
+  }
+};
+
+module.exports.trendReport = trendReport;

@@ -3,8 +3,14 @@ import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   getComplaintById, updateStatus, addRemark, getOfficers, getMeta, coordinateCase,
+  getCaseLinks, linkCase, unlinkCase,
+  getSimilarComplaints, reviewComplaintSimilarity, createNextAction, updateNextAction,
+  createInstitutionRequest, updateInstitutionRequest,
 } from '../api';
-import { BUREAUS, STATUS_LABELS, WRITE_ROLES, COORDINATION_ROLES } from '../constants';
+import {
+  BUREAUS, STATUS_LABELS, WRITE_ROLES, COORDINATION_ROLES,
+  NEXT_ACTION_STATUS_LABELS, RESPONSE_STATUS_LABELS,
+} from '../constants';
 import StatusBadge from '../components/StatusBadge';
 import {
   PageHeader, Card, CardBody, CardHeader, Button, Badge, Tabs, Input, Select, Textarea,
@@ -13,7 +19,7 @@ import {
 import toast from 'react-hot-toast';
 import {
   AlertTriangle, Building2, Calendar, FileText, MapPin, User, Paperclip, Upload,
-  ArrowRightLeft, Link2, MessagesSquare, ShieldAlert,
+  ArrowRightLeft, Link2, MessagesSquare, ShieldAlert, ListChecks, Inbox,
 } from 'lucide-react';
 
 const NEXT_STATUSES = {
@@ -52,6 +58,13 @@ export default function ComplaintDetail() {
   const [remarkForm, setRemarkForm] = useState({ remarks: '', next_action: '' });
   const [remarkFile, setRemarkFile] = useState(null);
   const [coordNote, setCoordNote] = useState('');
+  const [links, setLinks] = useState(null);
+  const [leadInput, setLeadInput] = useState('');
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [similar, setSimilar] = useState(null);
+  const [nextActionForm, setNextActionForm] = useState({ action_text: '', owner_id: '', due_date: '' });
+  const [requestForm, setRequestForm] = useState({ subject: '', details: '', due_date: '' });
+  const [responseDrafts, setResponseDrafts] = useState({});
 
   const load = () => {
     setLoading(true);
@@ -61,11 +74,135 @@ export default function ComplaintDetail() {
       .finally(() => setLoading(false));
   };
 
+  const loadLinks = () => {
+    getCaseLinks(id).then((r) => setLinks(r.data)).catch(() => setLinks(null));
+  };
+
+  const loadSimilar = () => {
+    getSimilarComplaints(id).then((r) => setSimilar(r.data)).catch(() => setSimilar(null));
+  };
+
   useEffect(() => {
     load();
+    loadLinks();
+    loadSimilar();
     getOfficers().then((r) => setOfficers(r.data)).catch(() => {});
     getMeta().then((r) => setMeta(r.data)).catch(() => {});
   }, [id]);
+
+  const linkUnderLead = async () => {
+    if (!leadInput.trim()) return;
+    setLinkBusy(true);
+    try {
+      await linkCase(id, { lead_case_id: leadInput.trim() });
+      toast.success('Linked under that lead case. Both records stay intact.');
+      setLeadInput('');
+      loadLinks();
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not link that case.');
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
+  const removeLink = async () => {
+    setLinkBusy(true);
+    try {
+      await unlinkCase(id);
+      toast.success('Unlinked. The case keeps its own record and history.');
+      loadLinks();
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not unlink.');
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
+  const addNextAction = async () => {
+    if (!nextActionForm.action_text.trim()) return;
+    setSubmitting(true);
+    try {
+      await createNextAction(id, {
+        action_text: nextActionForm.action_text.trim(),
+        owner_id: nextActionForm.owner_id || null,
+        due_date: nextActionForm.due_date || null,
+      });
+      setNextActionForm({ action_text: '', owner_id: '', due_date: '' });
+      toast.success('Next action recorded');
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not record the next action');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const setActionStatus = async (actionId, status) => {
+    setSubmitting(true);
+    try {
+      await updateNextAction(id, actionId, { status });
+      toast.success(status === 'done' ? 'Next action completed' : 'Next action cancelled');
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not update the next action');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const addRequest = async () => {
+    if (!requestForm.subject.trim()) return;
+    setSubmitting(true);
+    try {
+      await createInstitutionRequest(id, {
+        subject: requestForm.subject.trim(),
+        details: requestForm.details.trim() || null,
+        due_date: requestForm.due_date || null,
+      });
+      setRequestForm({ subject: '', details: '', due_date: '' });
+      toast.success('Request recorded. Nothing was sent to the institution.');
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not record the request');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const saveResponse = async (record, status = 'received') => {
+    const draft = responseDrafts[record.id] || {};
+    setSubmitting(true);
+    try {
+      await updateInstitutionRequest(id, record.id, {
+        status,
+        response_summary: status === 'received' ? (draft.summary || '') : (draft.summary || record.response_summary || null),
+        response_received_on: draft.received_on || null,
+      });
+      setResponseDrafts((prev) => ({ ...prev, [record.id]: { summary: '', received_on: '' } }));
+      toast.success(status === 'received' ? 'Reply recorded' : 'Record closed');
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not update the response record');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const reviewSimilar = async (otherId, verdict) => {
+    setSubmitting(true);
+    try {
+      await reviewComplaintSimilarity(id, { other_complaint_id: otherId, status: verdict });
+      toast.success(verdict === 'confirmed_same_issue' ? 'Recorded as the same issue' : 'Recorded as different issues');
+      loadSimilar();
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not record the review');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const canWrite = WRITE_ROLES.includes(user?.role);
   const canCoordinate = COORDINATION_ROLES.includes(user?.role);
@@ -138,7 +275,11 @@ export default function ComplaintDetail() {
     );
   }
 
-  const { complaint: c, history, transfers, overlaps, related, related_hidden_count, coordination } = data;
+  const {
+    complaint: c, history, transfers, overlaps, related, related_hidden_count, coordination,
+    next_actions: nextActions = [], institution_responses: responses = [],
+  } = data;
+  const openAction = nextActions.find((a) => a.status === 'open') || null;
 
   const overview = (
     <div className="grid gap-4 lg:grid-cols-3">
@@ -204,6 +345,16 @@ export default function ComplaintDetail() {
             <div>
               <p className="text-[11px] uppercase tracking-wide text-gov-muted">Next action required</p>
               <p className="text-sm text-gov-ink">{c.next_action || '—'}</p>
+              {openAction && (
+                <p className="mt-1 text-[11px] text-gov-muted">
+                  Tracked step: {openAction.action_text} · owner {openAction.owner_name || 'unassigned'} ·
+                  {' '}{openAction.due_date ? `due ${new Date(openAction.due_date).toLocaleDateString()}` : 'no due date'}
+                  {openAction.overdue && <span className="ml-1 font-semibold text-gov-red">overdue</span>}
+                </p>
+              )}
+              {!openAction && nextActions.length > 0 && (
+                <p className="mt-1 text-[11px] text-gov-muted">No open step; every recorded next action is closed.</p>
+              )}
             </div>
           </div>
         </CardBody>
@@ -218,11 +369,70 @@ export default function ComplaintDetail() {
               : <Badge color="amber">Not coordinated</Badge>}
           </Field>
           <Field icon={ShieldAlert} label="Institution coordination">
-            <span className="capitalize">{c.coordination_status || 'open'}</span>
+            <span className="capitalize">{(c.coordination_status || 'open').replace(/_/g, ' ')}</span>
+          </Field>
+          <Field icon={MessagesSquare} label="Coordinating officer">
+            {c.institution_coordinator_name || <span className="text-gov-muted">Not assigned</span>}
           </Field>
           <Link to="/coordination" className="gov-link-plain mt-2 inline-block text-xs">
             Open Bureau Coordination
           </Link>
+        </CardBody>
+      </Card>
+
+      <Card className="lg:col-span-3">
+        <CardHeader>Linked cases</CardHeader>
+        <CardBody className="space-y-2">
+          {links?.lead && (
+            <div className="rounded-btn border border-gov-line px-2.5 py-2">
+              <p className="text-[11px] uppercase tracking-wide text-gov-muted">Lead case</p>
+              <div className="flex items-center justify-between gap-2">
+                <Link to={`/complaints/${links.lead.complaint_id}`} className="font-medium text-gov-blue hover:underline">
+                  {links.lead.case_id}
+                </Link>
+                {canWrite && <Button size="sm" variant="ghost" disabled={linkBusy} onClick={removeLink}>Unlink</Button>}
+              </div>
+              <p className="text-xs text-gov-muted">{links.lead.assigned_bureau} · {links.lead.status}</p>
+            </div>
+          )}
+          {links?.lead_out_of_scope && (
+            <p className="text-xs text-gov-muted">This case is linked under a lead case outside your scope.</p>
+          )}
+          {links?.linked_cases?.length > 0 && (
+            <div>
+              <p className="text-[11px] uppercase tracking-wide text-gov-muted">Cases linked under this one</p>
+              <ul className="mt-1 space-y-1 text-sm">
+                {links.linked_cases.map((l) => (
+                  <li key={l.link_id} className="flex items-center justify-between gap-2">
+                    <Link to={`/complaints/${l.complaint_id}`} className="text-gov-blue hover:underline">{l.case_id}</Link>
+                    <span className="text-xs text-gov-muted">{l.assigned_bureau} · {l.status}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {links?.hidden_linked_cases > 0 && (
+            <p className="text-xs text-gov-muted">{links.hidden_linked_cases} linked case(s) are outside your scope.</p>
+          )}
+          {!links?.lead && canWrite && (
+            <div className="flex max-w-md items-end gap-2 pt-1">
+              <div className="flex-1">
+                <Input
+                  label="Lead case id"
+                  placeholder="e.g. CASE-1729084500000-AB12CD"
+                  value={leadInput}
+                  onChange={(e) => setLeadInput(e.target.value)}
+                />
+              </div>
+              <Button size="sm" disabled={!leadInput.trim() || linkBusy} onClick={linkUnderLead}>Link</Button>
+            </div>
+          )}
+          {!links?.lead && !canWrite && (
+            <p className="text-xs text-gov-muted">This case is not linked to a lead case.</p>
+          )}
+          <p className="text-xs text-gov-muted">
+            Linking never merges or deletes a case. Each case keeps its own record, history and documents.
+          </p>
         </CardBody>
       </Card>
     </div>
@@ -305,6 +515,90 @@ export default function ComplaintDetail() {
 
   const relatedTab = (
     <div className="space-y-4">
+      <Card>
+        <CardHeader action={<span className="text-[11px] text-gov-muted">Compares the complaint, not the institution</span>}>
+          Similar complaints
+        </CardHeader>
+        <CardBody className="space-y-2">
+          {!similar ? (
+            <p className="text-sm text-gov-muted">No comparison available for your role on this case.</p>
+          ) : (
+            <>
+              {similar.candidates.length === 0 && (
+                <p className="text-sm text-gov-muted">
+                  No other case in your scope shares this category or has a similar description.
+                </p>
+              )}
+              {similar.candidates.length > 0 && (
+              <>
+              <p className="text-xs text-gov-muted">
+                Ranked by {Math.round(similar.method.text_weight * 100)}% wording and
+                {' '}{Math.round(similar.method.category_weight * 100)}% category.
+                A suggestion is not a match. A reviewer confirms, and nothing is merged.
+              </p>
+              <div className="overflow-x-auto border border-gov-line">
+                <table className="gov-table">
+                  <thead>
+                    <tr>
+                      <th>Case</th><th>Institution</th><th>Category</th><th>Score</th><th>Review</th>
+                      {similar.can_review && <th>Decision</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {similar.candidates.map((cand) => (
+                      <tr key={cand.id}>
+                        <td>
+                          <Link to={`/complaints/${cand.id}`} className="gov-link-plain font-medium">{cand.case_id}</Link>
+                          <span className="ml-1 text-[11px] text-gov-muted">{cand.assigned_bureau}</span>
+                        </td>
+                        <td className="max-w-[220px] truncate">
+                          {cand.institution_name}
+                          {cand.same_institution && <Badge color="blue" className="ml-1">Same institution</Badge>}
+                        </td>
+                        <td className="text-xs">
+                          {cand.category}
+                          {cand.same_category && <span className="text-gov-muted"> · same category</span>}
+                        </td>
+                        <td className="text-xs font-semibold">{Math.round(Number(cand.score) * 100)}%</td>
+                        <td className="text-xs">
+                          {cand.review_status === 'confirmed_same_issue'
+                            ? <Badge color="orange">Same issue</Badge>
+                            : cand.review_status === 'confirmed_distinct'
+                              ? <Badge color="gray">Not the same</Badge>
+                              : <span className="text-gov-muted">Not reviewed</span>}
+                        </td>
+                        {similar.can_review && (
+                          <td className="whitespace-nowrap">
+                            <div className="flex gap-1">
+                              <Button size="sm" variant="secondary" disabled={submitting}
+                                onClick={() => reviewSimilar(cand.id, 'confirmed_same_issue')}>
+                                Same issue
+                              </Button>
+                              <Button size="sm" variant="ghost" disabled={submitting}
+                                onClick={() => reviewSimilar(cand.id, 'confirmed_distinct')}>
+                                Not the same
+                              </Button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              </>
+              )}
+              {similar.hidden_candidate_count > 0 && (
+                <p className="text-xs text-gov-muted">
+                  {similar.hidden_candidate_count} more similar case(s) matched outside your bureau or region scope.
+                  They are counted here, not shown.
+                </p>
+              )}
+            </>
+          )}
+        </CardBody>
+      </Card>
+
       {overlaps.length > 0 && (
         <Card>
           <CardHeader>Active overlap flags</CardHeader>
@@ -496,11 +790,192 @@ export default function ComplaintDetail() {
     </div>
   );
 
+  const nextActionsTab = (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>Next actions, each with its own owner and deadline</CardHeader>
+        <CardBody className="space-y-3">
+          <p className="text-xs text-gov-muted">
+            The case keeps one expected disposal date. These are the steps inside it, and each step carries its
+            own owner and its own due date, so a single case can have several follow-ups running at once.
+          </p>
+          {nextActions.length === 0 ? (
+            <EmptyState title="No next actions recorded"
+              message="Add the next step with an owner and a due date. The case deadline stays unchanged." />
+          ) : (
+            <div className="overflow-x-auto border border-gov-line">
+              <table className="gov-table">
+                <thead>
+                  <tr>
+                    <th>Action</th><th>Owner</th><th>Due</th><th>Status</th><th>Recorded</th>
+                    {canWrite && <th>Update</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {nextActions.map((a) => (
+                    <tr key={a.id}>
+                      <td className="max-w-[300px]">{a.action_text}</td>
+                      <td>{a.owner_name || <span className="text-gov-red">Unassigned</span>}</td>
+                      <td className={`whitespace-nowrap text-xs ${a.overdue ? 'font-semibold text-gov-red' : 'text-gov-muted'}`}>
+                        {a.due_date ? new Date(a.due_date).toLocaleDateString() : '—'}
+                        {a.overdue && <Badge color="red" className="ml-1">Overdue</Badge>}
+                      </td>
+                      <td>
+                        <Badge color={a.status === 'done' ? 'green' : a.status === 'cancelled' ? 'gray' : 'blue'}>
+                          {NEXT_ACTION_STATUS_LABELS[a.status] || a.status}
+                        </Badge>
+                      </td>
+                      <td className="text-xs text-gov-muted">
+                        {a.created_by_name || '—'} · {new Date(a.created_at).toLocaleDateString()}
+                        {a.completion_note && <span className="block italic">{a.completion_note}</span>}
+                      </td>
+                      {canWrite && (
+                        <td className="whitespace-nowrap">
+                          {a.status === 'open' ? (
+                            <div className="flex gap-1">
+                              <Button size="sm" variant="secondary" disabled={submitting}
+                                onClick={() => setActionStatus(a.id, 'done')}>Mark done</Button>
+                              <Button size="sm" variant="ghost" disabled={submitting}
+                                onClick={() => setActionStatus(a.id, 'cancelled')}>Cancel</Button>
+                            </div>
+                          ) : <span className="text-xs text-gov-muted">Closed</span>}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardBody>
+      </Card>
+
+      {canWrite && c.status !== 'disposed' && (
+        <Card>
+          <CardHeader>Add a next action</CardHeader>
+          <CardBody className="grid gap-3 sm:grid-cols-3">
+            <Input label="Action" value={nextActionForm.action_text}
+              onChange={(e) => setNextActionForm((p2) => ({ ...p2, action_text: e.target.value }))}
+              placeholder="e.g. Ask the institution for the fee ledger" />
+            <Select label="Owner" value={nextActionForm.owner_id}
+              onChange={(e) => setNextActionForm((p2) => ({ ...p2, owner_id: e.target.value }))}>
+              <option value="">Unassigned</option>
+              {officers.map((o) => (
+                <option key={o.id} value={o.id}>{o.name}{o.bureau_cell ? ` (${o.bureau_cell})` : ''}</option>
+              ))}
+            </Select>
+            <Input label="Due date" type="date" value={nextActionForm.due_date}
+              onChange={(e) => setNextActionForm((p2) => ({ ...p2, due_date: e.target.value }))} />
+            <div className="flex items-end sm:col-span-3">
+              <Button onClick={addNextAction} disabled={submitting || !nextActionForm.action_text.trim()}>
+                <ListChecks size={14} /> Add next action
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
+      )}
+    </div>
+  );
+
+  const responsesTab = (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>Institution response tracking</CardHeader>
+        <CardBody className="space-y-3">
+          <p className="border-l-4 border-gov-line bg-gov-mist px-3 py-2 text-xs text-gov-muted">
+            Internal record only. This keeps what was asked, the date a reply is due and what came back.
+            The portal does not send anything to the institution.
+          </p>
+          {responses.length === 0 ? (
+            <EmptyState title="No requests recorded"
+              message="Record what was asked of the institution, when the reply is due, and the reply when it arrives." />
+          ) : (
+            responses.map((r) => (
+              <div key={r.id} className="border border-gov-line px-3 py-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="text-sm font-semibold text-gov-navy">{r.subject}</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge color={r.status === 'received' ? 'green' : r.status === 'cancelled' || r.status === 'closed'
+                      ? 'gray' : r.overdue ? 'red' : 'amber'}>
+                      {r.status === 'awaiting' && r.overdue ? 'Reply overdue' : (RESPONSE_STATUS_LABELS[r.status] || r.status)}
+                    </Badge>
+                    {r.due_date && (
+                      <span className="text-xs text-gov-muted">due {new Date(r.due_date).toLocaleDateString()}</span>
+                    )}
+                  </div>
+                </div>
+                {r.details && <p className="mt-1 text-xs text-gov-ink">{r.details}</p>}
+                <p className="mt-1 text-[11px] text-gov-muted">
+                  Asked {new Date(r.requested_on).toLocaleDateString()} by {r.requested_by_name || '—'}
+                  {r.response_received_on && ` · reply recorded ${new Date(r.response_received_on).toLocaleDateString()}`}
+                </p>
+                {r.response_summary && (
+                  <p className="mt-1 border-l-2 border-gov-line pl-2 text-xs text-gov-ink">{r.response_summary}</p>
+                )}
+                {canWrite && r.status === 'awaiting' && (
+                  <div className="mt-2 space-y-2">
+                    <Textarea rows={2} value={responseDrafts[r.id]?.summary || ''}
+                      placeholder="What did the institution reply?"
+                      onChange={(e) => setResponseDrafts((prev) => ({
+                        ...prev, [r.id]: { ...(prev[r.id] || {}), summary: e.target.value },
+                      }))} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input type="date" aria-label="Reply received on"
+                        value={responseDrafts[r.id]?.received_on || ''}
+                        onChange={(e) => setResponseDrafts((prev) => ({
+                          ...prev, [r.id]: { ...(prev[r.id] || {}), received_on: e.target.value },
+                        }))}
+                        className="rounded-btn border border-gov-line px-2 py-1 text-xs" />
+                      <Button size="sm" disabled={submitting || !(responseDrafts[r.id]?.summary || '').trim()}
+                        onClick={() => saveResponse(r, 'received')}>
+                        <Inbox size={13} /> Record reply
+                      </Button>
+                      <Button size="sm" variant="ghost" disabled={submitting}
+                        onClick={() => saveResponse(r, 'closed')}>
+                        Close without reply
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </CardBody>
+      </Card>
+
+      {canWrite && (
+        <Card>
+          <CardHeader>Record a request to the institution</CardHeader>
+          <CardBody className="grid gap-3 sm:grid-cols-3">
+            <Input label="What was asked" value={requestForm.subject}
+              onChange={(e) => setRequestForm((p2) => ({ ...p2, subject: e.target.value }))}
+              placeholder="e.g. Copy of the approved fee structure" />
+            <Input label="Reply due" type="date" value={requestForm.due_date}
+              onChange={(e) => setRequestForm((p2) => ({ ...p2, due_date: e.target.value }))} />
+            <div className="sm:col-span-3">
+              <Textarea label="Details" rows={2} value={requestForm.details}
+                onChange={(e) => setRequestForm((p2) => ({ ...p2, details: e.target.value }))}
+                placeholder="What exactly was asked for, and by whom it was sent" />
+            </div>
+            <div className="flex items-end sm:col-span-3">
+              <Button onClick={addRequest} disabled={submitting || !requestForm.subject.trim()}>
+                <Inbox size={14} /> Record request
+              </Button>
+              <span className="ml-2 text-[11px] text-gov-muted">Recorded here only; nothing is sent to the institution.</span>
+            </div>
+          </CardBody>
+        </Card>
+      )}
+    </div>
+  );
+
   const tabs = [
     { label: 'Overview', content: overview },
     { label: `Timeline (${history.length})`, content: timeline },
     { label: `Transfers (${transfers.length})`, content: transferTab },
     { label: `Related cases (${related.length + overlaps.length})`, content: relatedTab },
+    { label: `Next actions (${nextActions.filter((a) => a.status === 'open').length})`, content: nextActionsTab },
+    { label: `Institution response (${responses.filter((r) => r.status === 'awaiting').length})`, content: responsesTab },
     { label: 'Coordination', content: coordinationTab },
     ...(canWrite ? [{ label: 'Actions', content: actionsTab }] : []),
   ];
@@ -529,3 +1004,4 @@ export default function ComplaintDetail() {
     </div>
   );
 }
+

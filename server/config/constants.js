@@ -60,6 +60,35 @@ const COORDINATION_ROLES = ['admin', 'rb_officer', 'pgrc_officer'];
 
 const READ_ONLY_ROLES = ['senior_management'];
 
+// Coordination of overlapping RB / PGRC cases. 'open' means the overlap is known
+// and nobody owns it yet; 'assigned' means a coordinating officer has it.
+const COORDINATION_STATUSES = ['open', 'assigned', 'in_progress', 'coordinated'];
+
+const COORDINATION_STATUS_LABELS = {
+  open: 'Open',
+  assigned: 'Coordinator assigned',
+  in_progress: 'In progress',
+  coordinated: 'Coordinated',
+};
+
+// Roles a coordinating officer can hold. Coordination is a decision about two
+// bureaus' cases, so it stays with the roles that can make that decision.
+const COORDINATOR_ROLES = ['admin', 'rb_officer', 'pgrc_officer'];
+
+// Complaint-to-complaint comparison. Weighting is fixed and documented so a
+// reviewer can see why a pair was suggested; the score never decides anything.
+const COMPLAINT_SIMILARITY_FLOOR = 0.2;
+const COMPLAINT_TEXT_WEIGHT = 0.65;
+const COMPLAINT_CATEGORY_WEIGHT = 0.35;
+const COMPLAINT_SIMILARITY_LIMIT = 25;
+
+// A next action is a step inside a case, with its own owner and deadline.
+const NEXT_ACTION_STATUSES = ['open', 'done', 'cancelled'];
+
+// Institution response tracking. Nothing is sent to an institution from the
+// portal; these are records of a request made and a reply received.
+const RESPONSE_STATUSES = ['awaiting', 'received', 'closed', 'cancelled'];
+
 const DEADLINE_WINDOW_DAYS = 3;
 
 module.exports = {
@@ -74,4 +103,13 @@ module.exports = {
   COORDINATION_ROLES,
   READ_ONLY_ROLES,
   DEADLINE_WINDOW_DAYS,
+  COORDINATION_STATUSES,
+  COORDINATION_STATUS_LABELS,
+  COORDINATOR_ROLES,
+  COMPLAINT_SIMILARITY_FLOOR,
+  COMPLAINT_TEXT_WEIGHT,
+  COMPLAINT_CATEGORY_WEIGHT,
+  COMPLAINT_SIMILARITY_LIMIT,
+  NEXT_ACTION_STATUSES,
+  RESPONSE_STATUSES,
 };

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { getInstitutionProfile } from '../api';
+import { getInstitutionProfile, getDuplicateCandidates, reviewDuplicate } from '../api';
+import toast from 'react-hot-toast';
 import StatusBadge from '../components/StatusBadge';
 import {
-  PageHeader, Card, CardBody, CardHeader, StatCard, Badge, EmptyState, SkeletonCard, SkeletonStatCards,
+  PageHeader, Card, CardBody, CardHeader, StatCard, Badge, Button, EmptyState, SkeletonCard, SkeletonStatCards,
 } from '../components/ui';
 import { FileText, Clock, Loader, ArrowRightLeft, AlertTriangle, CheckCircle, ShieldAlert, Building2, MapPin } from 'lucide-react';
 
@@ -13,6 +14,8 @@ export default function InstitutionProfile() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('');
+  const [dupes, setDupes] = useState(null);
+  const [reviewingId, setReviewingId] = useState(null);
 
   useEffect(() => {
     setLoading(true);
@@ -21,6 +24,28 @@ export default function InstitutionProfile() {
       .catch((err) => setError(err.response?.data?.message || 'Could not load this institution.'))
       .finally(() => setLoading(false));
   }, [id]);
+
+  const loadDupes = () => {
+    getDuplicateCandidates(id)
+      .then((r) => setDupes(r.data))
+      .catch(() => setDupes(null));
+  };
+  useEffect(() => { loadDupes(); }, [id]);
+
+  const review = async (otherId, status) => {
+    setReviewingId(otherId);
+    try {
+      await reviewDuplicate(id, { other_institution_id: otherId, status });
+      toast.success(status === 'confirmed_same'
+        ? 'Marked as the same institution. Cases are linked one by one, not merged.'
+        : 'Marked as different institutions.');
+      loadDupes();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not save that review.');
+    } finally {
+      setReviewingId(null);
+    }
+  };
 
   if (loading) return <div className="space-y-4"><SkeletonCard /><SkeletonStatCards count={4} /></div>;
   if (error) return <Card><CardBody><p className="text-sm text-gov-red">{error}</p></CardBody></Card>;
@@ -105,6 +130,44 @@ export default function InstitutionProfile() {
         </Card>
       </div>
 
+      {dupes && dupes.candidates && dupes.candidates.length > 0 && (
+        <Card className="mb-4">
+          <CardHeader action={<span className="text-xs text-gov-muted">Similar names are suggestions, not matches</span>}>
+            Possible duplicate institutions
+          </CardHeader>
+          <CardBody>
+            <ul className="space-y-2 text-sm">
+              {dupes.candidates.map((c) => (
+                <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-gov-line pb-2 last:border-0">
+                  <div>
+                    <Link to={`/institutions/${c.id}`} className="font-medium text-gov-blue hover:underline">{c.name}</Link>
+                    <p className="text-xs text-gov-muted">
+                      {c.aicte_id} · {c.state || 'state not recorded'} · {Math.round((Number(c.similarity) || 0) * 100)}% name similarity
+                      {c.same_state ? ' · same state' : ' · different state'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {c.review_status === 'confirmed_same' && <Badge color="orange">Confirmed same</Badge>}
+                    {c.review_status === 'confirmed_distinct' && <Badge color="blue">Confirmed different</Badge>}
+                    {dupes.can_review && (
+                      <>
+                        <Button size="sm" variant="secondary" disabled={reviewingId === c.id}
+                          onClick={() => review(c.id, 'confirmed_same')}>Same institution</Button>
+                        <Button size="sm" variant="ghost" disabled={reviewingId === c.id}
+                          onClick={() => review(c.id, 'confirmed_distinct')}>Not the same</Button>
+                      </>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {!dupes.can_review && (
+              <p className="mt-2 text-xs text-gov-muted">Your role can see this list but not confirm a pair.</p>
+            )}
+          </CardBody>
+        </Card>
+      )}
+
       <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
         {tiles.map((t) => (
           <StatCard key={t.label} label={t.label} value={t.value} icon={t.icon} tone={t.tone}
@@ -154,3 +217,4 @@ export default function InstitutionProfile() {
     </div>
   );
 }
+

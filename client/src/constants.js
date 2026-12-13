@@ -72,5 +72,28 @@ export const ROLE_LABELS = {
   senior_management: 'Senior Management',
 };
 
+// Coordination of overlapping RB / PGRC cases: a named officer and a status
+// that can be tracked, instead of a yes/no flag.
+export const COORDINATION_STATUSES = [
+  { value: 'open', label: 'Open' },
+  { value: 'assigned', label: 'Coordinator assigned' },
+  { value: 'in_progress', label: 'In progress' },
+  { value: 'coordinated', label: 'Coordinated' },
+];
+
+export const NEXT_ACTION_STATUS_LABELS = {
+  open: 'Open',
+  done: 'Done',
+  cancelled: 'Cancelled',
+};
+
+// Institution response tracking. Nothing is sent to an institution from here.
+export const RESPONSE_STATUS_LABELS = {
+  awaiting: 'Awaiting reply',
+  received: 'Reply received',
+  closed: 'Closed',
+  cancelled: 'Cancelled',
+};
+
 export const WRITE_ROLES = ['admin', 'rb_officer', 'pgrc_officer', 'bureau_officer', 'regional_officer'];
 export const COORDINATION_ROLES = ['admin', 'rb_officer', 'pgrc_officer'];
