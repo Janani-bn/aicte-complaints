@@ -186,8 +186,59 @@ const getDashboardStats = async (req, res) => {
       ORDER BY ah.performed_at DESC LIMIT 6
     `, p);
 
+    // Follow-up work added in migration 005: next actions with their own owner
+    // and deadline, and institution responses still awaited. Both are counted
+    // inside the caller's scope, separately from the case statistics above.
+    const uidParam = '$' + (p.length + 1);
+    const followUp = await pool.query(`
+      SELECT
+        COUNT(*) FILTER (WHERE a.status = 'open')::int AS open_next_actions,
+        COUNT(*) FILTER (WHERE a.status = 'open' AND a.due_date IS NOT NULL AND a.due_date < NOW()::date)::int AS overdue_next_actions,
+        COUNT(*) FILTER (WHERE a.status = 'open' AND a.owner_id = ${uidParam}::int)::int AS my_open_next_actions
+      FROM case_next_actions a
+      JOIN complaints c ON a.complaint_id = c.id
+      JOIN institutions i ON c.institution_id = i.id
+      WHERE ${scope.sql} AND c.status NOT IN ('disposed')
+    `, [...p, req.user.id]);
+
+    const responseStats = await pool.query(`
+      SELECT
+        COUNT(*) FILTER (WHERE r.status = 'awaiting')::int AS awaiting_responses,
+        COUNT(*) FILTER (WHERE r.status = 'awaiting' AND r.due_date IS NOT NULL AND r.due_date < NOW()::date)::int AS overdue_responses
+      FROM institution_response_requests r
+      JOIN complaints c ON r.complaint_id = c.id
+      JOIN institutions i ON c.institution_id = i.id
+      WHERE ${scope.sql}
+    `, p);
+
+    const myNextActions = await pool.query(`
+      SELECT a.id, a.action_text, a.due_date, a.complaint_id,
+             (a.due_date - NOW()::date) AS days_remaining,
+             c.case_id, c.priority, i.name AS institution_name
+      FROM case_next_actions a
+      JOIN complaints c ON a.complaint_id = c.id
+      JOIN institutions i ON c.institution_id = i.id
+      WHERE a.owner_id = ${uidParam}::int AND a.status = 'open' AND c.status NOT IN ('disposed')
+        AND ${scope.sql}
+      ORDER BY a.due_date ASC NULLS LAST, a.id DESC
+      LIMIT 8
+    `, [...p, req.user.id]);
+
+    const responsesDue = await pool.query(`
+      SELECT r.id, r.subject, r.due_date, r.status, r.complaint_id,
+             (r.due_date - NOW()::date) AS days_remaining,
+             c.case_id, i.name AS institution_name,
+             CASE WHEN r.due_date IS NOT NULL AND r.due_date < NOW()::date THEN TRUE ELSE FALSE END AS overdue
+      FROM institution_response_requests r
+      JOIN complaints c ON r.complaint_id = c.id
+      JOIN institutions i ON c.institution_id = i.id
+      WHERE r.status = 'awaiting' AND ${scope.sql}
+      ORDER BY (CASE WHEN r.due_date IS NULL THEN 1 ELSE 0 END), r.due_date ASC, r.id DESC
+      LIMIT 6
+    `, p);
+
     res.json({
-      stats: stats.rows[0],
+      stats: { ...stats.rows[0], ...followUp.rows[0], ...responseStats.rows[0] },
       byBureau: byBureau.rows,
       byRegion: byRegion.rows,
       byStatus: STATUSES.map((s) => ({
@@ -200,6 +251,8 @@ const getDashboardStats = async (req, res) => {
       dueSoon: dueSoon.rows,
       pendingReminders: pendingReminders.rows,
       myQueue: myQueue.rows,
+      myNextActions: myNextActions.rows,
+      institutionResponses: responsesDue.rows,
       announcements: announcements.rows,
       deadline_window_days: DEADLINE_WINDOW_DAYS,
     });

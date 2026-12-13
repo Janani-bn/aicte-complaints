@@ -34,6 +34,22 @@ export const updateInstitution = (id, data) => axios.patch(`/api/complaints/inst
 export const getInstitutionProfile = (id) => axios.get(`/api/complaints/institutions/${id}/profile`);
 export const getOfficers = () => axios.get('/api/auth/officers');
 
+// Duplicate institutions and case links
+export const getDuplicateCandidates = (id) => axios.get(`/api/complaints/institutions/${id}/duplicate-candidates`);
+export const reviewDuplicate = (id, data) => axios.post(`/api/complaints/institutions/${id}/duplicate-review`, data);
+export const getCaseLinks = (id) => axios.get(`/api/complaints/${id}/links`);
+export const linkCase = (id, data) => axios.post(`/api/complaints/${id}/link`, data);
+export const unlinkCase = (id) => axios.post(`/api/complaints/${id}/unlink`);
+
+// Coordination, complaint comparison, next actions, institution responses
+export const assignCoordinatingOfficer = (id, data) => axios.post(`/api/complaints/institutions/${id}/coordinator`, data);
+export const getSimilarComplaints = (id) => axios.get(`/api/complaints/${id}/similar`);
+export const reviewComplaintSimilarity = (id, data) => axios.post(`/api/complaints/${id}/similar-review`, data);
+export const createNextAction = (id, data) => axios.post(`/api/complaints/${id}/next-actions`, data);
+export const updateNextAction = (id, actionId, data) => axios.patch(`/api/complaints/${id}/next-actions/${actionId}`, data);
+export const createInstitutionRequest = (id, data) => axios.post(`/api/complaints/${id}/institution-requests`, data);
+export const updateInstitutionRequest = (id, requestId, data) => axios.patch(`/api/complaints/${id}/institution-requests/${requestId}`, data);
+
 // Reports
 export const getBureauReport = (params) => axios.get('/api/reports/bureau', { params });
 export const getRegionReport = (params) => axios.get('/api/reports/region', { params });
@@ -41,6 +57,7 @@ export const getInstitutionReport = (params) => axios.get('/api/reports/institut
 export const getAgeingReport = (params) => axios.get('/api/reports/ageing', { params });
 export const getOverlapReport = () => axios.get('/api/reports/overlap');
 export const getStatusReport = (params) => axios.get('/api/reports/status', { params });
+export const getTrends = (params) => axios.get('/api/reports/trends', { params });
 
 // Admin
 export const getAllUsers = () => axios.get('/api/admin/users');
@@ -48,3 +65,4 @@ export const registerUser = (data) => axios.post('/api/auth/register', data);
 export const updateUser = (id, data) => axios.patch(`/api/admin/users/${id}`, data);
 export const toggleUserActive = (id) => axios.patch(`/api/admin/users/${id}/toggle-active`);
 export const resetUserPassword = (id, data) => axios.patch(`/api/admin/users/${id}/reset-password`, data);
+

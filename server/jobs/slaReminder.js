@@ -9,6 +9,8 @@ const { DEADLINE_WINDOW_DAYS } = require('../config/constants');
 //   - cases due within DEADLINE_WINDOW_DAYS days  -> assigned officer
 //   - overdue cases                                -> assigned officer + bureau officers + admins + senior management
 //   - active cases with no assigned officer        -> bureau administrators
+//   - next actions past their own deadline         -> the action's owner, else the bureau's officers
+//   - institution replies still awaited past due   -> whoever asked, the officer and the bureau
 //
 // Unassigned cases are never excluded. Duplicate notifications are prevented by
 // checking for an existing row of the same type for the same user, case and day.
@@ -97,6 +99,57 @@ const runSlaCheck = async () => {
       for (const uid of targets) {
         if (await insertOnce(uid, c.id, 'unassigned_deadline', msg)) summary.notifications++;
       }
+    }
+  }
+
+  // Next actions carry their own deadline, so they are checked on their own.
+  // A case's disposal date is not a deadline for the step inside it.
+  const { rows: actions } = await pool.query(`
+    SELECT a.id, a.action_text, a.owner_id, a.due_date,
+           c.id AS complaint_id, c.case_id, c.assigned_bureau, i.name AS institution_name
+    FROM case_next_actions a
+    JOIN complaints c ON a.complaint_id = c.id
+    JOIN institutions i ON c.institution_id = i.id
+    WHERE a.status = 'open' AND a.due_date IS NOT NULL AND a.due_date < NOW()::date
+      AND c.status NOT IN ('disposed')
+  `);
+  summary.next_actions_overdue = 0;
+  for (const a of actions) {
+    summary.next_actions_overdue++;
+    const late = Math.abs(Math.round((new Date(a.due_date) - new Date()) / 86400000));
+    const msg = `Next action overdue on ${a.case_id} for "${a.institution_name}": ${a.action_text} (due ${new Date(a.due_date).toLocaleDateString()}).`;
+    const targets = a.owner_id ? [a.owner_id] : await officersFor(a.assigned_bureau);
+    for (const uid of targets) {
+      if (await insertOnce(uid, a.complaint_id, 'next_action_overdue', msg)) summary.notifications++;
+    }
+    if (late > 0 && a.owner_id) {
+      // Counted once per action, not per notification.
+      summary.overdue_action_days = (summary.overdue_action_days || 0) + late;
+    }
+  }
+
+  // Institution responses still awaited past the date we asked for them. The
+  // portal never sends anything to an institution; this only prompts the people
+  // who recorded the request.
+  const { rows: responses } = await pool.query(`
+    SELECT r.id, r.subject, r.due_date, r.requested_by,
+           c.id AS complaint_id, c.case_id, c.assigned_bureau, c.assigned_officer, i.name AS institution_name
+    FROM institution_response_requests r
+    JOIN complaints c ON r.complaint_id = c.id
+    JOIN institutions i ON c.institution_id = i.id
+    WHERE r.status = 'awaiting' AND r.due_date IS NOT NULL AND r.due_date < NOW()::date
+      AND c.status NOT IN ('disposed')
+  `);
+  summary.responses_overdue = 0;
+  for (const r of responses) {
+    summary.responses_overdue++;
+    const msg = `Institution reply overdue on ${r.case_id} for "${r.institution_name}": ${r.subject} (asked for by ${new Date(r.due_date).toLocaleDateString()}).`;
+    const targets = new Set();
+    if (r.requested_by) targets.add(r.requested_by);
+    if (r.assigned_officer) targets.add(r.assigned_officer);
+    (await officersFor(r.assigned_bureau)).forEach((id) => targets.add(id));
+    for (const uid of targets) {
+      if (await insertOnce(uid, r.complaint_id, 'institution_response_overdue', msg)) summary.notifications++;
     }
   }
 

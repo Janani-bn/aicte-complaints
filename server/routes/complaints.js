@@ -9,6 +9,10 @@ const {
   markNotificationsRead, getInstitutions, createInstitution, updateInstitution, getInstitutionProfile,
   getMeta, checkDuplicates, getInstitutionOverlaps, getInstitutionCoordination,
   recordCoordination, coordinateCase,
+  getInstitutionDuplicateCandidates, reviewInstitutionDuplicate,
+  getCaseLinks, linkCaseToLead, unlinkCase,
+  assignCoordinatingOfficer, getSimilarComplaints, reviewComplaintSimilarity,
+  createNextAction, updateNextAction, createInstitutionRequest, updateInstitutionRequest,
 } = require('../controllers/complaintController');
 
 const storage = multer.diskStorage({
@@ -38,7 +42,10 @@ router.get('/institutions', verifyToken, getInstitutions);
 router.post('/institutions', verifyToken, requireRole('admin'), createInstitution);
 router.patch('/institutions/:id', verifyToken, requireRole('admin'), updateInstitution);
 router.get('/institutions/:id/profile', verifyToken, getInstitutionProfile);
+router.get('/institutions/:id/duplicate-candidates', verifyToken, getInstitutionDuplicateCandidates);
+router.post('/institutions/:id/duplicate-review', verifyToken, noReadOnly, reviewInstitutionDuplicate);
 router.get('/institutions/:id/coordination', verifyToken, getInstitutionCoordination);
+router.post('/institutions/:id/coordinator', verifyToken, coordinationOnly, assignCoordinatingOfficer);
 router.post('/institutions/:id/coordination', verifyToken, coordinationOnly, recordCoordination);
 
 // Cases
@@ -48,6 +55,16 @@ router.get('/:id', verifyToken, getComplaintById);
 router.patch('/:id/status', verifyToken, noReadOnly, updateComplaintStatus);
 router.post('/:id/remarks', verifyToken, noReadOnly, upload.single('document'), addRemark);
 router.post('/:id/coordinate', verifyToken, coordinationOnly, coordinateCase);
+router.get('/:id/links', verifyToken, getCaseLinks);
+router.post('/:id/link', verifyToken, noReadOnly, linkCaseToLead);
+router.post('/:id/unlink', verifyToken, noReadOnly, unlinkCase);
+router.get('/:id/similar', verifyToken, getSimilarComplaints);
+router.post('/:id/similar-review', verifyToken, noReadOnly, reviewComplaintSimilarity);
+router.post('/:id/next-actions', verifyToken, noReadOnly, createNextAction);
+router.patch('/:id/next-actions/:actionId', verifyToken, noReadOnly, updateNextAction);
+router.post('/:id/institution-requests', verifyToken, noReadOnly, createInstitutionRequest);
+router.patch('/:id/institution-requests/:requestId', verifyToken, noReadOnly, updateInstitutionRequest);
 router.patch('/overlap/:id/resolve', verifyToken, coordinationOnly, resolveOverlap);
 
 module.exports = router;
+

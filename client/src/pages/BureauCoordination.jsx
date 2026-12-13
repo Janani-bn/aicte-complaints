@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getInstitutionOverlaps, recordCoordination } from '../api';
+import { getInstitutionOverlaps, recordCoordination, assignCoordinatingOfficer, getOfficers } from '../api';
 import { useAuth } from '../context/AuthContext';
-import { COORDINATION_ROLES } from '../constants';
+import { COORDINATION_ROLES, COORDINATION_STATUSES } from '../constants';
 import StatusBadge from '../components/StatusBadge';
 import {
   PageHeader, Card, CardBody, CardHeader, Button, Badge, Select, Textarea, EmptyState, SkeletonCard,
@@ -20,6 +20,9 @@ export default function BureauCoordination() {
   const [openId, setOpenId] = useState(null);
   const [note, setNote] = useState('');
   const [lead, setLead] = useState('');
+  const [coordinator, setCoordinator] = useState('');
+  const [coordStatus, setCoordStatus] = useState('open');
+  const [officers, setOfficers] = useState([]);
   const [saving, setSaving] = useState(false);
 
   const canCoordinate = data.can_coordinate || COORDINATION_ROLES.includes(user?.role);
@@ -32,7 +35,30 @@ export default function BureauCoordination() {
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    getOfficers()
+      .then((r) => setOfficers((r.data || []).filter((o) => COORDINATION_ROLES.includes(o.role))))
+      .catch(() => setOfficers([]));
+  }, []);
+
+  const saveCoordinator = async (inst) => {
+    setSaving(true);
+    try {
+      await assignCoordinatingOfficer(inst.id, {
+        coordinator_id: coordinator || null,
+        status: coordStatus,
+        note: note || undefined,
+      });
+      toast.success('Coordination updated');
+      setNote('');
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not save the coordination');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const save = async (instId, payload) => {
     setSaving(true);
@@ -122,8 +148,13 @@ export default function BureauCoordination() {
                         <span className="text-[11px] text-gov-muted">{inst.aicte_id}</span>
                         {inst.coordination_status === 'coordinated'
                           ? <Badge color="green">Coordinated</Badge>
-                          : <Badge color="amber">Needs coordination</Badge>}
+                          : inst.coordination_status === 'in_progress'
+                            ? <Badge color="blue">In progress</Badge>
+                            : inst.coordination_status === 'assigned'
+                              ? <Badge color="purple">Coordinator assigned</Badge>
+                              : <Badge color="amber">Needs coordination</Badge>}
                         {inst.lead_bureau && <Badge color="blue">Lead: {inst.lead_bureau}</Badge>}
+                        {inst.coordinating_officer_name && <Badge color="gray">Coordinator: {inst.coordinating_officer_name}</Badge>}
                         {inst.overdue > 0 && <Badge color="red">{inst.overdue} overdue</Badge>}
                       </div>
                       <p className="mt-1 text-xs text-gov-muted">
@@ -137,7 +168,12 @@ export default function BureauCoordination() {
                         </p>
                       )}
                     </div>
-                    <Button variant="secondary" size="sm" onClick={() => { setOpenId(expanded ? null : inst.id); setLead(inst.lead_bureau || ''); }}>
+                    <Button variant="secondary" size="sm" onClick={() => {
+                      setOpenId(expanded ? null : inst.id);
+                      setLead(inst.lead_bureau || '');
+                      setCoordinator(inst.coordinating_officer ? String(inst.coordinating_officer) : '');
+                      setCoordStatus(inst.coordination_status || 'open');
+                    }}>
                       {expanded ? 'Hide details' : 'Review cases'}
                     </Button>
                   </div>
@@ -174,7 +210,29 @@ export default function BureauCoordination() {
                       )}
 
                       {canCoordinate ? (
-                        <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          <div className="space-y-2">
+                            <Select label="Coordinating officer" value={coordinator}
+                              onChange={(e) => setCoordinator(e.target.value)}>
+                              <option value="">Not assigned</option>
+                              {officers.map((o) => (
+                                <option key={o.id} value={o.id}>{o.name} ({o.role.replace(/_/g, ' ')})</option>
+                              ))}
+                            </Select>
+                            <Select label="Coordination status" value={coordStatus}
+                              onChange={(e) => setCoordStatus(e.target.value)}>
+                              {COORDINATION_STATUSES.map((s2) => (
+                                <option key={s2.value} value={s2.value}>{s2.label}</option>
+                              ))}
+                            </Select>
+                            <Button size="sm" disabled={saving} onClick={() => saveCoordinator(inst)}>
+                              Save coordination
+                            </Button>
+                            <p className="text-[11px] text-gov-muted">
+                              One officer owns the coordination across both bureaus. Every change is kept in the
+                              assignment history with who made it and when.
+                            </p>
+                          </div>
                           <div className="space-y-2">
                             <Select label="Lead bureau" value={lead} onChange={(e) => setLead(e.target.value)}>
                               <option value="">No lead assigned</option>

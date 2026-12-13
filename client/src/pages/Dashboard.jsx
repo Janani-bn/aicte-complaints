@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getDashboard } from '../api';
@@ -10,8 +10,12 @@ import {
 } from 'recharts';
 import {
   FileText, Clock, Loader, CheckCircle, AlertOctagon, CalendarClock, FilePlus, ListChecks,
-  Building2, BarChart3, Bell, Users, ArrowRight, ShieldAlert,
+  Building2, BarChart3, Bell, Users, ArrowRight, ShieldAlert, RefreshCw, Pause, Play, Inbox,
 } from 'lucide-react';
+
+// The dashboard polls so the numbers move without a page change. A hidden tab
+// does not poll, and a focus or a return to the tab refreshes at once.
+const REFRESH_MS = 30000;
 
 const SERVICE_CARDS = [
   { to: '/complaints/new', label: 'Register New Case', hint: 'Record a grievance against an institution', icon: FilePlus, roles: WRITE_ROLES },
@@ -30,15 +34,43 @@ export default function Dashboard() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
+  const [live, setLive] = useState(true);
 
-  useEffect(() => {
-    getDashboard()
-      .then((r) => setData(r.data))
-      .catch((err) => setError(err.response?.data?.message || 'Could not load dashboard data.'))
-      .finally(() => setLoading(false));
+  const fetchData = useCallback(async (silent = false) => {
+    if (silent) setRefreshing(true); else setLoading(true);
+    try {
+      const r = await getDashboard();
+      setData(r.data);
+      setError('');
+      setLastUpdated(new Date());
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not load dashboard data.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
 
-  if (loading) {
+  useEffect(() => { fetchData(); }, [fetchData]);
+
+  useEffect(() => {
+    if (!live) return undefined;
+    const refreshIfVisible = () => {
+      if (document.visibilityState === 'visible') fetchData(true);
+    };
+    const timer = setInterval(refreshIfVisible, REFRESH_MS);
+    document.addEventListener('visibilitychange', refreshIfVisible);
+    window.addEventListener('focus', refreshIfVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshIfVisible);
+      window.removeEventListener('focus', refreshIfVisible);
+    };
+  }, [live, fetchData]);
+
+  if (loading && !data) {
     return (
       <div className="space-y-4">
         <SkeletonStatCards count={6} />
@@ -48,18 +80,21 @@ export default function Dashboard() {
     );
   }
 
-  if (error) {
+  if (error && !data) {
     return (
       <Card>
         <CardBody>
           <p className="text-sm text-gov-red">{error}</p>
-          <Button className="mt-3" onClick={() => window.location.reload()}>Retry</Button>
+          <Button className="mt-3" onClick={() => fetchData()}>Retry</Button>
         </CardBody>
       </Card>
     );
   }
 
-  const { stats, byBureau, byStatus, overlapCount, recentActivity, slaBreaching, dueSoon, pendingReminders, myQueue, announcements } = data;
+  const {
+    stats, byBureau, byStatus, overlapCount, recentActivity, slaBreaching, dueSoon, pendingReminders,
+    myQueue, announcements, myNextActions = [], institutionResponses = [],
+  } = data;
   const canWrite = WRITE_ROLES.includes(user?.role);
   const services = SERVICE_CARDS.filter((s) => !s.roles || s.roles.includes(user?.role));
   const statusChart = (byStatus || []).map((s) => ({ name: s.label, cases: s.total }));
@@ -80,6 +115,12 @@ export default function Dashboard() {
               Single register for grievances against AICTE institutions, with RB and PGRC coordination on
               overlapping cases, deadline monitoring and bureau-wise reporting.
             </p>
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-gov-muted">
+              <span className={`inline-block h-1.5 w-1.5 rounded-full ${live ? 'bg-gov-green' : 'bg-gov-muted'}`} />
+              {live ? `Auto-refreshing every ${Math.round(REFRESH_MS / 1000)} seconds` : 'Auto-refresh paused'}
+              {lastUpdated && <span>· updated {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>}
+              {refreshing && <span>· refreshing…</span>}
+            </p>
           </div>
           <div className="flex flex-wrap gap-2">
             {canWrite && (
@@ -89,6 +130,12 @@ export default function Dashboard() {
             )}
             <Button variant="secondary" onClick={() => navigate('/complaints')}>
               <ListChecks size={15} /> View All Cases
+            </Button>
+            <Button variant="ghost" onClick={() => fetchData(true)} disabled={refreshing}>
+              <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} /> Refresh
+            </Button>
+            <Button variant="ghost" onClick={() => setLive((v) => !v)}>
+              {live ? <><Pause size={15} /> Pause</> : <><Play size={15} /> Resume</>}
             </Button>
           </div>
         </div>
@@ -108,7 +155,7 @@ export default function Dashboard() {
       </section>
 
       {/* Alerts */}
-      {(overlapCount > 0 || stats.unassigned > 0) && (
+      {(overlapCount > 0 || stats.unassigned > 0 || stats.overdue_next_actions > 0 || stats.overdue_responses > 0) && (
         <div className="grid gap-3 md:grid-cols-2">
           {overlapCount > 0 && (
             <Link to="/coordination" className="flex items-start gap-3 border border-[#e6cfa3] border-l-4 border-l-gov-saffron bg-[#fdf8ef] px-4 py-3 no-underline">
@@ -119,6 +166,32 @@ export default function Dashboard() {
                 </span>
                 <span className="block text-xs text-[#8a6224]">
                   Cases for the same institution handled by more than one bureau. Review in Bureau Coordination.
+                </span>
+              </span>
+            </Link>
+          )}
+          {stats.overdue_next_actions > 0 && (
+            <Link to="/complaints?overdue=true" className="flex items-start gap-3 border border-[#e8b6b6] border-l-4 border-l-gov-red bg-[#fdf2f2] px-4 py-3 no-underline">
+              <ListChecks size={18} className="mt-0.5 shrink-0 text-gov-red" />
+              <span>
+                <span className="block text-sm font-semibold text-gov-red">
+                  {stats.overdue_next_actions} next action{stats.overdue_next_actions > 1 ? 's' : ''} past its own deadline
+                </span>
+                <span className="block text-xs text-[#8a3a3a]">
+                  Each step has its own owner and due date, separate from the case disposal date.
+                </span>
+              </span>
+            </Link>
+          )}
+          {stats.overdue_responses > 0 && (
+            <Link to="/complaints" className="flex items-start gap-3 border border-[#e6cfa3] border-l-4 border-l-gov-saffron bg-[#fdf8ef] px-4 py-3 no-underline">
+              <Inbox size={18} className="mt-0.5 shrink-0 text-gov-saffron" />
+              <span>
+                <span className="block text-sm font-semibold text-[#7a4400]">
+                  {stats.overdue_responses} institution repl{stats.overdue_responses > 1 ? 'ies' : 'y'} overdue
+                </span>
+                <span className="block text-xs text-[#8a6224]">
+                  Replies we asked for by a date that has passed. Nothing is sent to the institution from here.
                 </span>
               </span>
             </Link>
@@ -258,6 +331,50 @@ export default function Dashboard() {
               )}
             </CardBody>
           </Card>
+
+          {myNextActions.length > 0 && (
+            <Card>
+              <CardHeader>My next actions</CardHeader>
+              <CardBody className="space-y-2">
+                {myNextActions.map((a) => (
+                  <Link key={a.id} to={`/complaints/${a.complaint_id}`}
+                    className="block border-b border-gov-line pb-2 no-underline last:border-0 last:pb-0">
+                    <span className="flex items-start justify-between gap-2">
+                      <span className="text-sm text-gov-navy">{a.action_text}</span>
+                      <span className={`shrink-0 text-xs font-semibold ${a.days_remaining < 0 ? 'text-gov-red' : 'text-gov-muted'}`}>
+                        {a.due_date
+                          ? (a.days_remaining < 0 ? `${Math.abs(a.days_remaining)}d overdue` : `${a.days_remaining}d left`)
+                          : 'no date'}
+                      </span>
+                    </span>
+                    <span className="block text-[11px] text-gov-muted">{a.case_id} · {a.institution_name}</span>
+                  </Link>
+                ))}
+              </CardBody>
+            </Card>
+          )}
+
+          {institutionResponses.length > 0 && (
+            <Card>
+              <CardHeader>Institution replies awaited</CardHeader>
+              <CardBody className="space-y-2">
+                {institutionResponses.map((r) => (
+                  <Link key={r.id} to={`/complaints/${r.complaint_id}`}
+                    className="block border-b border-gov-line pb-2 no-underline last:border-0 last:pb-0">
+                    <span className="flex items-start justify-between gap-2">
+                      <span className="text-sm text-gov-navy">{r.subject}</span>
+                      <span className={`shrink-0 text-xs font-semibold ${r.overdue ? 'text-gov-red' : 'text-gov-muted'}`}>
+                        {r.due_date
+                          ? (r.overdue ? `${Math.abs(r.days_remaining)}d late` : `due in ${r.days_remaining}d`)
+                          : 'no date'}
+                      </span>
+                    </span>
+                    <span className="block text-[11px] text-gov-muted">{r.case_id} · {r.institution_name}</span>
+                  </Link>
+                ))}
+              </CardBody>
+            </Card>
+          )}
 
           <Card>
             <CardHeader action={<Link to="/notifications" className="gov-link-plain text-xs">All alerts</Link>}>
